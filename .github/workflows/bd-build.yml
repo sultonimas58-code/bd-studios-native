@@ -26,7 +26,7 @@ jobs:
     env:
       APK: android-native/app/build/outputs/apk/release/app-release.apk
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Version
         id: v
         run: echo "version=$(sed -n 's/^version = "\(.*\)"/\1/p' src/Cargo.toml | head -1)" >> "$GITHUB_OUTPUT"
@@ -37,14 +37,14 @@ jobs:
         with:
           toolchain: ${{ steps.tc.outputs.channel }}
           targets: aarch64-linux-android
-      - uses: taiki-e/cache-cargo-install-action@v2
+      - uses: taiki-e/cache-cargo-install-action@v3
         with:
           tool: cargo-ndk
       - name: System libraries
         run: sudo apt-get update && sudo apt-get install -y cmake libclang-dev
       - name: FFmpeg for Android (cached)
         id: ff
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: src/vendor/ffmpeg/aarch64-linux-android
           key: ffmpeg-aarch64-linux-android-${{ hashFiles('src/scripts/ffmpeg-mobile.sh') }}
@@ -53,7 +53,7 @@ jobs:
         run: src/scripts/ffmpeg-mobile.sh aarch64-linux-android
       - name: FFmpeg for Android (save)
         if: steps.ff.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: src/vendor/ffmpeg/aarch64-linux-android
           key: ${{ steps.ff.outputs.cache-primary-key }}
@@ -70,7 +70,7 @@ jobs:
       - name: Java 17
         run: echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
       - name: Gradle cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.gradle/caches
@@ -88,11 +88,11 @@ jobs:
         run: python3 android-native/scripts/check-16k-pages.py "$APK" || python3 scripts/ci/check-16k-pages.py "$APK"
       - name: Name the APK
         run: cp "$APK" "BD-Studios-${{ steps.v.outputs.version }}-android-arm64.apk"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: BD-Studios-android-arm64
           path: BD-Studios-*-android-arm64.apk
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: android-build-log
@@ -115,7 +115,7 @@ jobs:
             ffmpeg: win64
             ort: win-x64
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Version
         id: v
         run: echo "version=$(sed -n 's/^version = "\(.*\)"/\1/p' src/Cargo.toml | head -1)" >> "$GITHUB_OUTPUT"
@@ -195,7 +195,7 @@ jobs:
           Copy-Item "$env:FFMPEG_DIR\bin\*.dll" $d
           if (Test-Path onnxruntime-win-x64*/lib/*.dll) { Copy-Item onnxruntime-win-x64*/lib/*.dll $d } else { & "$env:ProgramFiles\Git\bin\bash.exe" scripts/ci/onnxruntime.sh "win-x64"; Copy-Item onnxruntime-win-x64*/lib/*.dll $d }
           Compress-Archive -Path $d -DestinationPath "$d.zip"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: BD-Studios-${{ matrix.target }}
           path: |
@@ -210,11 +210,11 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           files: dist/BD-Studios-*
           generate_release_notes: true
