@@ -98,9 +98,9 @@ pub fn shown<'a>(
 
 /// The official site, which the guides and the developer docs are pages of:
 /// the same site as [`HOME`], under its own paths.
-const SITE: &str = "https://concatapp.com";
+const SITE: &str = "https://github.com/sultonimas58-code/bd-studios-native";
 /// Concat's home on the web: its library and its forum.
-const HOME: &str = "https://concatapp.com/";
+const HOME: &str = "https://github.com/sultonimas58-code/bd-studios-native";
 /// The repository: the code, the issues, the releases.
 pub const REPOSITORY: &str = "https://github.com/sultonimas58-code/bd-studios-native";
 
@@ -111,13 +111,13 @@ pub const REPOSITORY: &str = "https://github.com/sultonimas58-code/bd-studios-na
 /// "shortcuts" is not here: it opens Settings, not a page.
 pub fn link(name: &str) -> Option<String> {
     Some(match name {
-        "guides" => format!("{SITE}/guides/"),
-        "report" => format!("{SITE}/guides/report-a-problem/"),
+        "guides" => format!("{SITE}/blob/main/docs/NATIVE_BUILD.md"),
+        "report" => format!("{REPOSITORY}/issues/new"),
         "github" => REPOSITORY.to_owned(),
         // The gradient card: Concat's home on the web.
         "website" => HOME.to_owned(),
         // The invite the README carries.
-        "discord" => "https://discord.gg/DVuPfpXfqP".to_owned(),
+        "discord" => format!("{REPOSITORY}/issues"),
         // The notes for the release this build is, under the tag the
         // release workflow pushes.
         "release-notes" => format!("{REPOSITORY}/releases/tag/v{}", env!("CARGO_PKG_VERSION")),

@@ -14,7 +14,7 @@ use jni_sys::{JNIEnv, jclass, jlong, jobject, jstring};
 /// for ndk-context. `files` is the app's private files folder. Once per
 /// process; later calls do nothing.
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn Java_app_concat_editor_ConcatNative_init(
+pub unsafe extern "system" fn Java_app_bdstudios_editor_ConcatNative_init(
     env: *mut JNIEnv,
     _class: jclass,
     context: jobject,
@@ -113,7 +113,7 @@ unsafe fn string_of(env: *mut JNIEnv, string: jstring) -> Option<String> {
 /// with one reference acquired, as a long, or 0. `Engine.attachSurface`
 /// takes that reference over.
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn Java_app_concat_editor_ConcatNative_windowFromSurface(
+pub unsafe extern "system" fn Java_app_bdstudios_editor_ConcatNative_windowFromSurface(
     env: *mut JNIEnv,
     _class: jclass,
     surface: jobject,

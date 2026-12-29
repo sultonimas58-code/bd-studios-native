@@ -33,7 +33,7 @@ use concat_core::Halt;
 use crate::net::Cause;
 
 /// The repository the mirror lives on.
-pub const REPO: &str = "jub0t/Concat";
+pub const REPO: &str = "sultonimas58-code/bd-studios-native";
 
 /// The release every model is mirrored on.
 ///
