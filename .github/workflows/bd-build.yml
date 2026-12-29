@@ -1,0 +1,220 @@
+name: BD Studios build (Android · Windows · Linux)
+
+# Builds BD Studios native for Android (arm64 APK, debug-signed, ready to install),
+# Linux and Windows. Pushing a tag like v5.0.0 also publishes the APK to a GitHub Release.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: bd-build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  GGML_NATIVE: "OFF"
+
+jobs:
+  android:
+    name: Android APK (arm64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      APK: android-native/app/build/outputs/apk/release/app-release.apk
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        id: v
+        run: echo "version=$(sed -n 's/^version = "\(.*\)"/\1/p' src/Cargo.toml | head -1)" >> "$GITHUB_OUTPUT"
+      - name: Pinned Rust toolchain
+        id: tc
+        run: echo "channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' src/rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ steps.tc.outputs.channel }}
+          targets: aarch64-linux-android
+      - uses: taiki-e/cache-cargo-install-action@v2
+        with:
+          tool: cargo-ndk
+      - name: System libraries
+        run: sudo apt-get update && sudo apt-get install -y cmake libclang-dev
+      - name: FFmpeg for Android (cached)
+        id: ff
+        uses: actions/cache/restore@v4
+        with:
+          path: src/vendor/ffmpeg/aarch64-linux-android
+          key: ffmpeg-aarch64-linux-android-${{ hashFiles('src/scripts/ffmpeg-mobile.sh') }}
+      - name: FFmpeg for Android
+        if: steps.ff.outputs.cache-hit != 'true'
+        run: src/scripts/ffmpeg-mobile.sh aarch64-linux-android
+      - name: FFmpeg for Android (save)
+        if: steps.ff.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: src/vendor/ffmpeg/aarch64-linux-android
+          key: ${{ steps.ff.outputs.cache-primary-key }}
+      - run: src/scripts/android-libs.sh aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src
+          key: aarch64-linux-android
+      - name: Swap for the linker's peak memory
+        run: |
+          sudo fallocate -l 12G /build.swap && sudo chmod 600 /build.swap
+          sudo mkswap /build.swap >/dev/null && sudo swapon /build.swap
+          free -h
+      - name: Java 17
+        run: echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+      - name: Gradle cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android-native/**/*.gradle.kts', 'android-native/gradle/**') }}
+          restore-keys: gradle-${{ runner.os }}-
+      - name: Build APK
+        run: |
+          set -o pipefail
+          { android-native/build-rust.sh release aarch64-linux-android
+            cd android-native
+            ./gradlew --no-daemon assembleRelease -Pabis=arm64-v8a; } 2>&1 | tee ../build.log
+          ls -l "$APK"
+      - name: 16 KB page check
+        run: python3 android-native/scripts/check-16k-pages.py "$APK" || python3 scripts/ci/check-16k-pages.py "$APK"
+      - name: Name the APK
+        run: cp "$APK" "BD-Studios-${{ steps.v.outputs.version }}-android-arm64.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BD-Studios-android-arm64
+          path: BD-Studios-*-android-arm64.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-build-log
+          path: build.log
+
+  desktop:
+    name: Desktop ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            ffmpeg: linux64
+            ort: linux-x64
+          - os: windows-2022
+            target: x86_64-pc-windows-msvc
+            ffmpeg: win64
+            ort: win-x64
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        id: v
+        run: echo "version=$(sed -n 's/^version = "\(.*\)"/\1/p' src/Cargo.toml | head -1)" >> "$GITHUB_OUTPUT"
+      - name: Pinned Rust toolchain
+        id: tc
+        shell: bash
+        run: echo "channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' src/rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ steps.tc.outputs.channel }}
+          targets: ${{ matrix.target }}
+      - name: System libraries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfontconfig1-dev libfreetype6-dev libxkbcommon-dev libgl1-mesa-dev \
+            libgtk-3-dev libasound2-dev libclang-dev cmake libxkbcommon-x11-dev llvm
+      - name: FFmpeg and ONNX Runtime (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          scripts/ci/fetch.sh "ffmpeg-${{ matrix.ffmpeg }}" ffmpeg.tar.xz
+          mkdir -p ffmpeg-dev && tar -xf ffmpeg.tar.xz -C ffmpeg-dev --strip-components=1
+          echo "FFMPEG_DIR=$PWD/ffmpeg-dev" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$PWD/ffmpeg-dev/lib" >> "$GITHUB_ENV"
+          scripts/ci/onnxruntime.sh "${{ matrix.ort }}"
+          ort=$(ls -d onnxruntime-linux-*/lib | head -1)
+          echo "ORT_LIB_LOCATION=$PWD/$ort" >> "$GITHUB_ENV"
+          echo "ORT_PREFER_DYNAMIC_LINK=1" >> "$GITHUB_ENV"
+          echo "LIBCLANG_PATH=$(llvm-config --libdir)" >> "$GITHUB_ENV"
+      - name: LLVM (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          scripts/ci/fetch.sh "llvm-win64" llvm.exe
+          ./llvm.exe -s -D=C:\\llvm || true
+          echo "C:/llvm/bin" >> "$GITHUB_PATH"
+          echo "LIBCLANG_PATH=C:/llvm/bin" >> "$GITHUB_ENV"
+      - name: FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          & "$env:ProgramFiles\Git\bin\bash.exe" scripts/ci/fetch.sh "ffmpeg-${{ matrix.ffmpeg }}" ffmpeg-win.zip
+          if ($LASTEXITCODE -ne 0) { throw "FFmpeg download failed" }
+          Expand-Archive ffmpeg-win.zip -DestinationPath ffdl
+          $dir = (Get-ChildItem ffdl -Directory | Select-Object -First 1).FullName
+          "FFMPEG_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "$dir\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src
+          key: ${{ matrix.target }}
+      - name: Build BD Studios desktop
+        shell: bash
+        working-directory: src
+        timeout-minutes: 100
+        run: |
+          set -o pipefail
+          cargo build --profile app -p concat --target ${{ matrix.target }} 2>&1 | tee ../build.log
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          d="BD-Studios-${{ steps.v.outputs.version }}-linux-x86_64"; mkdir -p "out/$d/lib"
+          cp src/target/x86_64-unknown-linux-gnu/app/concat "out/$d/BD-Studios"
+          cp -P ffmpeg-dev/lib/*.so* out/$d/lib/ ; cp -P onnxruntime-linux-*/lib/*.so* out/$d/lib/
+          cd out && tar -czf "$d.tar.gz" "$d"
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $d = "out/BD-Studios-${{ steps.v.outputs.version }}-windows-x86_64"
+          New-Item -ItemType Directory -Force $d | Out-Null
+          Copy-Item src/target/x86_64-pc-windows-msvc/app/concat.exe "$d/BD-Studios.exe"
+          Copy-Item "$env:FFMPEG_DIR\bin\*.dll" $d
+          if (Test-Path onnxruntime-win-x64*/lib/*.dll) { Copy-Item onnxruntime-win-x64*/lib/*.dll $d } else { & "$env:ProgramFiles\Git\bin\bash.exe" scripts/ci/onnxruntime.sh "win-x64"; Copy-Item onnxruntime-win-x64*/lib/*.dll $d }
+          Compress-Archive -Path $d -DestinationPath "$d.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BD-Studios-${{ matrix.target }}
+          path: |
+            out/*.tar.gz
+            out/*.zip
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [android, desktop]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/BD-Studios-*
+          generate_release_notes: true

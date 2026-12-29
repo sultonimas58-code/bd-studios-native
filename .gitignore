@@ -1,0 +1,7 @@
+/target/
+/src/target/
+/src/vendor/
+**/build/
+.gradle/
+*.log
+local.properties

@@ -1,0 +1,19 @@
+BD Studios native
+=================
+
+This project is a fork/rebrand of Concat (https://github.com/jub0t/Concat),
+licensed under the GNU Affero General Public License v3.0 or later (see LICENSE).
+Original copyright and attribution belong to the Concat authors and contributors.
+
+The "Concat" name, logo and trademarks belong to their owner and are NOT used by
+this fork (see TRADEMARK.md for the original policy). BD Studios branding
+(name, logo, colors, fonts and footer) is applied to this distribution.
+
+Bundled fonts (src/crates/concat-text/fonts/): BD-NotoSans*, BD-DejaVu*, BD-Liberation*
+— see the license files in that directory (SIL OFL 1.1 / DejaVu license).
+
+AI models in models/bd-studios/ are mirrored from the BD Studios web project
+public/models and are subject to their respective licenses.
+
+Because this software is distributed under the AGPL-3.0, the complete
+corresponding source is this repository.
