@@ -7,7 +7,7 @@ dari source. APK tidak disimpan di GitHub; yang disimpan hanya source, model AI,
 
 **Syarat:** Android 8.0 (API 26) ke atas, HP 64-bit ARM (arm64-v8a) — hampir semua HP Android modern.
 
-1. Salin file `BD-Studios-5.0.2-android-arm64.apk` ke HP (WhatsApp ke diri sendiri, Google Drive, kabel USB, atau langsung buka dari file manager).
+1. Salin file `BD-Studios-5.0.3-android-arm64.apk` ke HP (WhatsApp ke diri sendiri, Google Drive, kabel USB, atau langsung buka dari file manager).
 2. Buka file APK itu. Jika muncul "Instal aplikasi tidak dikenal", buka **Setelan › Aplikasi khusus › Instal aplikasi tidak dikenal** (di beberapa HP: **Setelan › Keamanan › Sumber tidak dikenal**) lalu izinkan **File Manager / Browser** yang Anda pakai untuk membukanya.
 3. Ketuk **Instal**, tunggu, lalu **Buka**.
 4. Saat pertama kali membuka editor, izinkan akses **foto/video** dan **notifikasi** (notifikasi dipakai untuk progres ekspor).

@@ -58,6 +58,22 @@ data class EditorUi(
     val message: String? = null,
     /** The clip a reverse is being written for, and how far it is (0..1). */
     val reversing: Pair<String, Float>? = null,
+    /** The clip Real-ESRGAN is writing a copy of, and how far it is (0..1). */
+    val enhancing: Pair<String, Float>? = null,
+    /** How many clips the running enhancement pass still has to do after this one. */
+    val enhanceLeft: Int = 0,
+    /** The enhancement stalled: nothing moved for ten seconds. */
+    val enhanceStalled: Boolean = false,
+    /** The clip a smoothing run is writing a copy of, and how far it is. */
+    val smoothing: Pair<String, Float>? = null,
+    /** The clip whose file is being heard for beats, and how far it is. */
+    val listening: Pair<String, Float>? = null,
+    /** The clip whose sound is being written out. */
+    val extracting: String? = null,
+    /** The beats heard for [beatClip], in seconds into its file, and the tempo. */
+    val beats: List<Double> = emptyList(),
+    val beatTempo: Double? = null,
+    val beatClip: String? = null,
     /** Each title's and shape's block as the engine painted it, for the transform box. */
     val bounds: Map<String, ClipBounds> = emptyMap(),
     /** The Stickers page's cards, once the engine has said them. */
@@ -251,6 +267,30 @@ class EditorViewModel(application: Application, val path: String) : AndroidViewM
 
     private suspend fun apply(command: JSONObject) = api.apply(path, command)
 
+    /** [change]'s body run now, inside [edits], for a caller already in a coroutine. */
+    private suspend fun editNow(label: String, body: suspend () -> ProjectView?) {
+        edits.withLock {
+            try {
+                val view = body() ?: return@withLock
+                withContext(Dispatchers.IO) { preview?.refresh() }
+                _ui.update { ui ->
+                    ui.copy(
+                        view = view,
+                        selected = ui.selected?.takeIf { view.clip(it) != null },
+                        position = ui.position.coerceAtMost(view.duration),
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "$label failed", error)
+                say(error.message ?: t(R.string.phoneEditor_didNotWork, label))
+            } finally {
+                saveSoon()
+            }
+        }
+    }
+
     /**
      * An edit another screen's model makes (captions placed, a file read
      * aloud): run in turn with every other edit, its reply shown and the
@@ -352,21 +392,6 @@ class EditorViewModel(application: Application, val path: String) : AndroidViewM
     /** A watermark: a title at the playhead, moved to the frame's top right. */
     fun addWatermark(content: String, size: Double, colour: String, weight: Double) {
         addWatermarkNow(content, size, colour, weight)
-    }
-
-    /**
-     * BD's Real-ESRGAN card, as the phone can: the engine's Sharpen on every
-     * picture clip of the main track that has none (the neural upscaler is
-     * desktop only). Returns how many clips got it.
-     */
-    fun enhanceAll(): Int {
-        val view = _ui.value.view ?: return 0
-        val main = view.tracks.lastOrNull()?.id
-        val picture = view.clips.filter { (it.kind == ClipKind.Video || it.kind == ClipKind.Image) && it.trackId == main && it.videoEffects.none { e -> e.id == "concat.sharpen" } }
-        if (picture.isEmpty()) return 0
-        val commands = picture.map { Commands.setChain(it.id, "videoEffects", it.videoEffects.map { e -> e.raw } + AppliedEffect.fresh("concat.sharpen")) }
-        change(t(R.string.common_effects)) { apply(if (commands.size == 1) commands[0] else Commands.batch(commands)) }
-        return picture.size
     }
 
     private fun addWatermarkNow(content: String, size: Double, colour: String, weight: Double) {
@@ -552,6 +577,382 @@ class EditorViewModel(application: Application, val path: String) : AndroidViewM
         change(t(R.string.common_speed)) { apply(Commands.setClipSpeed(clip.id, speed)) }
     }
 
+    // -- BD: the AI of the menus (cutout, stabilization, Enhance, smooth, beats) --
+
+    private val enhances = JobTracker("enhance", ::onEnhance)
+    private val smooths = JobTracker("smooth", ::onSmooth)
+    private val listens = JobTracker("beats", ::onBeats)
+    private val extracts = JobTracker("audio", ::onExtracted)
+    /** The picture clips of the main track the running Enhance pass still has to do. */
+    private var enhanceQueue: List<String> = emptyList()
+    /** When Enhance last moved; 10 seconds without a move is the stall the export card warns of. */
+    @Volatile private var enhanceMoved = 0L
+    @Volatile private var enhanceCurrent: String? = null
+
+    init {
+        viewModelScope.launch {
+            api.rawEvents.collect {
+                enhances.offer(it)
+                smooths.offer(it)
+                listens.offer(it)
+                extracts.offer(it)
+            }
+        }
+    }
+
+    /** The clip's cutout: keeps [subject] ("person", "object" or "auto"), or with null none. */
+    fun setCutout(clipId: String, subject: String?) {
+        val clip = _ui.value.view?.clip(clipId) ?: return
+        val label = if (subject == null) t(R.string.common_remove) else t(R.string.bd_cutout)
+        change(label) {
+            apply(Commands.setClipCutout(clipId, subject?.let { Commands.cutout(it, clip.cutout?.optDouble("feather", 0.01) ?: 0.01) }))
+        }
+    }
+
+    fun setCutoutFeather(clipId: String, feather: Double) {
+        val subject = _ui.value.view?.clip(clipId)?.cutout?.optString("subject") ?: return
+        change(t(R.string.bd_cutout)) { apply(Commands.setClipCutout(clipId, Commands.cutout(subject, feather))) }
+    }
+
+    /** The clip stabilized, or with false not - one undo step. */
+    fun setStabilize(clipId: String, on: Boolean, smoothness: Double = 0.6, keepRotation: Boolean = true) {
+        change(t(R.string.bd_stabilize)) {
+            apply(Commands.setClipStabilize(clipId, if (on) Commands.stabilize(smoothness, keepRotation) else null))
+        }
+    }
+
+    /** Every video clip of the main track stabilized, or with false none of them: one undo step. */
+    fun stabilizeAll(on: Boolean) {
+        val view = _ui.value.view ?: return
+        val main = view.tracks.lastOrNull()?.id
+        val video = view.clips.filter { it.kind == ClipKind.Video && it.trackId == main }
+        if (video.isEmpty()) return say(t(R.string.bd_noVideo))
+        val commands = video.map { Commands.setClipStabilize(it.id, if (on) Commands.stabilize() else null) }
+        change(t(R.string.bd_stabilize)) { apply(Commands.batch(commands)) }
+    }
+
+    /** BD's "Real-ESRGAN" in Ekspor: every picture clip of the main track not enhanced yet, one after another. */
+    fun enhanceAll() {
+        val view = _ui.value.view ?: return
+        if (_ui.value.enhancing != null) return say(t(R.string.bd_enhanceRunning))
+        val main = view.tracks.lastOrNull()?.id
+        val picture = view.clips
+            .filter { (it.kind == ClipKind.Video || it.kind == ClipKind.Image) && it.trackId == main && it.enhanced == null }
+            .map { it.id }
+        if (picture.isEmpty()) {
+            // Everything is already a copy: the pass is on as it stands.
+            return say(t(R.string.bd_enhanceDone))
+        }
+        enhanceQueue = picture
+        nextEnhance()
+    }
+
+    /** The engine's Sharpen on every picture clip of the main track that lacks it: one undo step. */
+    fun sharpenAll() {
+        val view = _ui.value.view ?: return
+        val main = view.tracks.lastOrNull()?.id
+        val clips = view.clips.filter { (it.kind == ClipKind.Video || it.kind == ClipKind.Image) && it.trackId == main }
+        if (clips.isEmpty()) return say(t(R.string.bd_noVideo))
+        val commands = clips.filter { clip -> clip.videoEffects.none { it.id == "concat.sharpen" } }
+            .map { clip -> Commands.setChain(clip.id, "videoEffects", clip.videoEffects.map { it.raw } + AppliedEffect.fresh("concat.sharpen")) }
+        if (commands.isEmpty()) return say(t(R.string.bd_sharpenDone))
+        change(t(R.string.bd_sharpen)) { apply(Commands.batch(commands)) }
+    }
+
+    private fun nextEnhance() {
+        val next = enhanceQueue.firstOrNull()
+        if (next == null) {
+            enhanceCurrent = null
+            _ui.update { it.copy(enhancing = null, enhanceLeft = 0, enhanceStalled = false) }
+            say(t(R.string.bd_enhanceDone))
+            return
+        }
+        enhanceQueue = enhanceQueue.drop(1)
+        _ui.update { it.copy(enhancing = next to 0f, enhanceLeft = enhanceQueue.size, enhanceStalled = false) }
+        enhanceCurrent = next
+        enhanceMoved = SystemClock.uptimeMillis()
+        watchEnhance()
+        enhances.expect()
+        viewModelScope.launch {
+            try {
+                enhances.start(api.clipsEnhance(path, next))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                enhances.stop()
+                say(error.message ?: t(R.string.bd_enhanceFailed))
+                fallbackToSharpen(next)
+                nextEnhance()
+            }
+        }
+    }
+
+    private fun watchEnhance() {
+        viewModelScope.launch {
+            // one clip at a time: warn when it has not moved for 10 seconds
+            while (true) {
+                delay(1000)
+                val now = _ui.value.enhancing ?: return@launch
+                if (now.first != enhanceCurrent) return@launch
+                if (SystemClock.uptimeMillis() - enhanceMoved >= 10_000 && !_ui.value.enhanceStalled) {
+                    _ui.update { it.copy(enhanceStalled = true) }
+                }
+            }
+        }
+    }
+
+    /** Stops the enhancement; with [switchToSharpen] the clip left gets the engine's Sharpen instead. */
+    fun cancelEnhance(switchToSharpen: Boolean) {
+        val job = enhances.job ?: return
+        val clip = _ui.value.enhancing?.first
+        enhanceQueue = emptyList()
+        viewModelScope.launch {
+            try {
+                api.enhanceCancel(job)
+            } catch (error: Exception) {
+                Log.w(TAG, "enhance cancel failed", error)
+            }
+        }
+        _ui.update { it.copy(enhanceStalled = false) }
+        if (switchToSharpen && clip != null) fallbackToSharpen(clip)
+    }
+
+    /** The engine's own Sharpen on a clip, for when Real-ESRGAN cannot finish it. */
+    private fun fallbackToSharpen(clipId: String) {
+        val clip = _ui.value.view?.clip(clipId) ?: return
+        if (clip.videoEffects.any { it.id == "concat.sharpen" }) return
+        change(t(R.string.bd_sharpen)) {
+            apply(Commands.setChain(clipId, "videoEffects", clip.videoEffects.map { e -> e.raw } + AppliedEffect.fresh("concat.sharpen")))
+        }
+    }
+
+    private fun onEnhance(event: JSONObject) {
+        when (event.optString("event")) {
+            "enhance.progress" -> _ui.update { ui ->
+                val id = ui.enhancing?.first ?: return@update ui
+                enhanceMoved = SystemClock.uptimeMillis()
+                ui.copy(enhancing = id to event.optDouble("fraction", 0.0).toFloat(), enhanceStalled = false)
+            }
+            "enhance.done" -> {
+                enhances.stop()
+                val id = event.optString("clipId")
+                viewModelScope.launch {
+                    editNow(t(R.string.bd_enhance)) { api.clipsUseEnhanced(path, event) }
+                    _ui.update { it.copy(enhancing = id to 1f) }
+                    nextEnhance()
+                }
+            }
+            "enhance.failed" -> {
+                enhances.stop()
+                val cancelled = event.wasCancelled()
+                val clip = _ui.value.enhancing?.first
+                enhanceCurrent = null
+                _ui.update { it.copy(enhancing = null, enhanceStalled = false) }
+                if (cancelled) {
+                    enhanceQueue = emptyList()
+                } else {
+                    if (!cancelled) say(event.errorMessage(t(R.string.bd_enhanceFailed)))
+                    if (clip != null) fallbackToSharpen(clip)
+                    nextEnhance()
+                }
+            }
+        }
+    }
+
+    /** The selection's span written again with [factor] times the frames, blended: smoother slow motion. */
+    fun smoothClip(factor: Int = 2) {
+        val clip = selectedClip() ?: return
+        if (clip.kind != ClipKind.Video) return say(t(R.string.bd_noVideo))
+        if (_ui.value.smoothing != null) return say(t(R.string.bd_smoothRunning))
+        _ui.update { it.copy(smoothing = clip.id to 0f) }
+        smooths.expect()
+        viewModelScope.launch {
+            try {
+                smooths.start(api.clipsSmooth(path, clip.id, factor))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                smooths.stop()
+                _ui.update { it.copy(smoothing = null) }
+                say(error.message ?: t(R.string.bd_smoothFailed))
+            }
+        }
+    }
+
+    fun cancelSmooth() {
+        val job = smooths.job ?: return
+        viewModelScope.launch {
+            try {
+                api.smoothCancel(job)
+            } catch (error: Exception) {
+                Log.w(TAG, "smooth cancel failed", error)
+            }
+        }
+    }
+
+    fun cancelBeats() {
+        val job = listens.job ?: return
+        viewModelScope.launch {
+            try {
+                api.beatsCancel(job)
+            } catch (error: Exception) {
+                Log.w(TAG, "beats cancel failed", error)
+            }
+        }
+    }
+
+    private fun onSmooth(event: JSONObject) {
+        when (event.optString("event")) {
+            "smooth.progress" -> _ui.update { ui ->
+                ui.copy(smoothing = ui.smoothing?.copy(second = event.optDouble("fraction", 0.0).toFloat()))
+            }
+            "smooth.done" -> {
+                smooths.stop()
+                _ui.update { it.copy(smoothing = null) }
+                change(t(R.string.bd_smooth)) { api.clipsUseSmoothed(path, event) }
+            }
+            "smooth.failed" -> {
+                smooths.stop()
+                _ui.update { it.copy(smoothing = null) }
+                if (!event.wasCancelled()) say(event.errorMessage(t(R.string.bd_smoothFailed)))
+            }
+        }
+    }
+
+    /** The selection's sound, or its video's sound, heard for its beats. */
+    fun listenBeats(clipId: String? = null) {
+        val clip = clipId?.let { _ui.value.view?.clip(it) } ?: selectedClip() ?: return
+        if (_ui.value.listening != null) return
+        _ui.update { it.copy(listening = clip.id to 0f) }
+        listens.expect()
+        viewModelScope.launch {
+            try {
+                listens.start(api.beatsListen(path, clip.id))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                listens.stop()
+                _ui.update { it.copy(listening = null) }
+                say(error.message ?: t(R.string.bd_beatsFailed))
+            }
+        }
+    }
+
+    private fun onBeats(event: JSONObject) {
+        when (event.optString("event")) {
+            "beats.progress" -> _ui.update { ui ->
+                ui.copy(listening = ui.listening?.copy(second = event.optDouble("fraction", 0.0).toFloat()))
+            }
+            "beats.done" -> {
+                listens.stop()
+                val array = event.optJSONArray("beats")
+                val times = if (array == null) emptyList() else (0 until array.length()).map { array.optDouble(it) }.filter { it.isFinite() }
+                _ui.update {
+                    it.copy(
+                        listening = null, beats = times, beatClip = event.optString("clipId"),
+                        beatTempo = if (event.isNull("tempo")) null else event.optDouble("tempo").takeIf { v -> v.isFinite() },
+                    )
+                }
+            }
+            "beats.failed" -> {
+                listens.stop()
+                _ui.update { it.copy(listening = null) }
+                if (!event.wasCancelled()) say(event.errorMessage(t(R.string.bd_beatsFailed)))
+            }
+        }
+    }
+
+    /** The beats on the clip's file as visual marks: "zoom", "every", "second", "bar", or null off. */
+    fun setBeatMarks(marks: String?) {
+        val id = _ui.value.beatClip ?: return
+        val mediaId = _ui.value.view?.clip(id)?.mediaId ?: return
+        change(t(R.string.bd_beats)) { apply(Commands.setMediaBeats(mediaId, marks)) }
+    }
+
+    /** The main track cut at every beat of the heard clip that lands inside it: one undo step. */
+    fun cutOnBeats() {
+        val view = _ui.value.view ?: return
+        val song = _ui.value.beatClip?.let { view.clip(it) } ?: return
+        val beats = _ui.value.beats
+        val main = view.tracks.lastOrNull()?.id
+        val cuts = view.clips
+            .filter { it.trackId == main && (it.kind == ClipKind.Video || it.kind == ClipKind.Image) }
+            .flatMap { clip ->
+                beats.map { beat -> clip.start + (beat - song.start + song.sourceStart - clip.sourceStart) / clip.speed }
+                    .filter { at -> at > clip.start + 0.05 && at < clip.end - 0.05 }
+                    .map { at -> Commands.splitClips(listOf(clip.id), at) }
+            }
+            .sortedBy { it.optDouble("time") }
+        if (cuts.isEmpty()) return say(t(R.string.bd_noBeatsInside))
+        change(t(R.string.bd_cutOnBeats)) { apply(Commands.batch(cuts)) }
+        say(t(R.string.bd_cutMade, cuts.size))
+    }
+
+    /** A flash on the main track's picture at every beat: opacity dips and returns, one undo step. */
+    fun flashOnBeats() {
+        val view = _ui.value.view ?: return
+        val song = _ui.value.beatClip?.let { view.clip(it) } ?: return
+        val beats = _ui.value.beats
+        val main = view.tracks.lastOrNull()?.id
+        val dip = 0.55
+        val keys = view.clips
+            .filter { it.trackId == main && it.kind == ClipKind.Video }
+            .flatMap { clip ->
+                val span = clip.duration.coerceAtLeast(1e-6)
+                beats.map { beat -> clip.start + (beat - song.start + song.sourceStart - clip.sourceStart) / clip.speed }
+                    .filter { at -> at > clip.start + 0.08 && at < clip.end - 0.15 }
+                    .flatMap { at ->
+                        val share = (at - clip.start) / span
+                        val a = (share + 0.04 / span).coerceAtMost(1.0)
+                        val b = (share + 0.12 / span).coerceAtMost(1.0)
+                        listOf(
+                            Commands.setClipKey(clip.id, "opacity", share, 1.0),
+                            Commands.setClipKey(clip.id, "opacity", a, dip),
+                            Commands.setClipKey(clip.id, "opacity", b, 1.0),
+                        )
+                    }
+            }
+        if (keys.isEmpty()) return say(t(R.string.bd_noBeatsInside))
+        change(t(R.string.bd_flash)) { apply(Commands.batch(keys)) }
+    }
+
+    /** The clip's whole sound written out as an audio file and put on the timeline at the clip's start. */
+    fun extractAudio(clipId: String? = null) {
+        val clip = clipId?.let { _ui.value.view?.clip(it) } ?: selectedClip() ?: return
+        if (_ui.value.extracting != null) return
+        _ui.update { it.copy(extracting = clip.id) }
+        extracts.expect()
+        viewModelScope.launch {
+            try {
+                extracts.start(api.mediaExtractAudio(path, clip.id))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                extracts.stop()
+                _ui.update { it.copy(extracting = null) }
+                say(error.message ?: t(R.string.bd_extractFailed))
+            }
+        }
+    }
+
+    private fun onExtracted(event: JSONObject) {
+        when (event.optString("event")) {
+            "audio.extracted" -> {
+                extracts.stop()
+                _ui.update { it.copy(extracting = null) }
+                val clip = _ui.value.view?.clip(event.optString("clipId"))
+                val file = event.optString("file")
+                if (file.isBlank()) return
+                if (clip != null) placeSound(file, clip.start, t(R.string.bd_extract)) else say(t(R.string.bd_extracted))
+            }
+            "audio.extractFailed" -> {
+                extracts.stop()
+                _ui.update { it.copy(extracting = null) }
+                say(event.errorMessage(t(R.string.bd_extractFailed)))
+            }
+        }
+    }
+
     fun setVolume(volume: Double) {
         val clip = selectedClip() ?: return
         change(t(R.string.phoneCommon_volume)) { apply(Commands.updateClip(clip.id, JSONObject().put("volume", volume))) }
@@ -560,6 +961,41 @@ class EditorViewModel(application: Application, val path: String) : AndroidViewM
     fun setOpacity(opacity: Double) {
         val clip = selectedClip() ?: return
         change(t(R.string.common_opacity)) { apply(Commands.updateClip(clip.id, JSONObject().put("opacity", opacity.coerceIn(0.0, 1.0)))) }
+    }
+
+    /** The clip's own opacity set by id, for the watermark's transparency slider. */
+    fun setClipOpacity(clipId: String, opacity: Double) {
+        val clip = _ui.value.view?.clip(clipId) ?: return
+        if (kotlin.math.abs(clip.opacity - opacity.coerceIn(0.0, 1.0)) < 1e-3) return
+        change(t(R.string.common_opacity)) { apply(Commands.updateClip(clipId, JSONObject().put("opacity", opacity.coerceIn(0.0, 1.0)))) }
+    }
+
+    /** The clip's look by id: scale, offset and rotation, one undo step each. */
+    fun setClipLook(clipId: String, scale: Double, x: Double, y: Double) {
+        val clip = _ui.value.view?.clip(clipId) ?: return
+        change(t(R.string.common_adjust)) { apply(Commands.setClipTransform(clipId, scale, x, y, clip.rotation)) }
+    }
+
+    /** A title in [style] at the playhead, [x] and [y] fractions of the frame from its centre, [scale] its size. */
+    fun addTitle(style: JSONObject, x: Double = 0.0, y: Double = 0.0, scale: Double = 1.0) {
+        change(t(R.string.common_text)) {
+            val view = apply(Commands.addTextClip(_ui.value.position, style))
+            val id = view.createdId
+            if (id != null) {
+                _ui.update { it.copy(selected = id) }
+                apply(Commands.setClipTransform(id, scale, x, y, 0.0))
+            } else view
+        }
+    }
+
+    /** The title's style edited by [edit]; its words stay unless [edit] changes them. */
+    fun restyleTitle(clipId: String, edit: (JSONObject) -> Unit) {
+        val clip = _ui.value.view?.clip(clipId) ?: return
+        val base = clip.text ?: return
+        val style = JSONObject(base.toString())
+        edit(style)
+        if (style.toString() == base.toString()) return
+        change(t(R.string.common_text)) { apply(Commands.updateClip(clipId, JSONObject().put("text", style))) }
     }
 
     fun setFades(fadeIn: Double, fadeOut: Double) {
@@ -765,6 +1201,29 @@ class EditorViewModel(application: Application, val path: String) : AndroidViewM
                 view.createdId?.let { created -> _ui.update { it.copy(selected = created) } }
             }
             view
+        }
+    }
+
+    /** A picked video's sound: imported, placed at the start, then written out as an audio file. */
+    fun importAndExtract(uri: Uri) {
+        var made: String? = null
+        change(t(R.string.bd_extract)) {
+            val file = withContext(Dispatchers.IO) { copyIn(uri) }
+            val after = api.import(path, file.absolutePath)
+            val id = after.createdId ?: after.media.firstOrNull { it.path == file.absolutePath || File(it.path).name == file.name }?.id
+                ?: return@change after
+            val lane = apply(Commands.addTrack(bottom = true))
+            val trackId = lane.createdId ?: lane.tracks.first().id
+            val view = apply(Commands.addClip(id, trackId, 0.0, ripple = false))
+            made = view.createdId
+            view
+        }
+        // the extract starts once the clip is in
+        viewModelScope.launch {
+            delay(1500)
+            val id = made ?: _ui.value.selected ?: return@launch
+            while (_ui.value.busy) delay(200)
+            extractAudio(id)
         }
     }
 

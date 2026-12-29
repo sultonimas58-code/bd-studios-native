@@ -4,7 +4,7 @@
 <div align="center">
 <img src="android-native/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" alt="BD Studios" width="140" />
 
-**Versi 5.0.2** · Bang D'Jack · BD Studios Blitar
+**Versi 5.0.3** · Bang D'Jack · BD Studios Blitar
 
 </div>
 
@@ -18,17 +18,30 @@ perangkat Anda — tanpa akun, tanpa token.
 - **Android**: Kotlin + Jetpack Compose (`android-native/`), mesin Rust lewat UniFFI, FFmpeg + MediaCodec.
 - **Windows / Linux**: antarmuka Slint (`src/`).
 - **Tampilan BD**: tema gelap/terang BD Apps, header BD Studios dengan versi, Riwayat proyek,
-  dock editor BD (Trim, Musik, Filter, Animasi, Teks, Watermark, Overlay, Kecepatan, Subtitle,
-  AI Lokal, Rasio, Latar belakang, Volume, Playback, Mirror, Potong), thumbnail filter dari
-  frame proyek sendiri, sheet ekspor BD v4 (480p–4K, Real-ESRGAN ×2), halaman Pengaturan dengan
-  kontak dan footer BD.
+  dock editor BD tanpa menu ganda (Trim, Musik, Filter, Efek, Animasi, Teks, Subtitle,
+  Watermark, Overlay, Rasio, Latar belakang, Kecepatan, Volume, Playback, Mirror, Potong,
+  Transisi, Stiker), thumbnail filter dari frame proyek sendiri, sheet ekspor BD v4 (480p–4K,
+  Sharpen atau Real-ESRGAN ×4, Stabilizer), halaman Pengaturan dengan kontak, daftar model AI
+  dan footer BD.
+- **Watermark BD v4**: 6 model (BD Studios, Bang D'Jack, Cinematic, Modern, Badge, Tanda
+  tangan), teks, warna, 14 font, gaya (tebal, miring, garis bawah, bayangan, garis luar,
+  kotak), posisi 9 titik, transparansi, dan unggah logo PNG.
+- **27 bahasa**: setiap teks dan menu diterjemahkan di semua bahasa di opsi Bahasa
+  (ar az bn de en es fa fr he hi hr hu id it ja ko nl pl pt-BR ru th tr uk ur vi zh-Hans zh-TW).
 
 ## AI lokal
 
-Semua AI berjalan di perangkat, tanpa unggah: subtitle Whisper, bacakan teks (TTS), hapus
-latar MODNet, pertajam Real-ESRGAN (×2 di Windows/Linux; di Android memakai Sharpen mesin),
-YOLO, YOLO Pose, RIFE dan Face Tracking tersedia di panel **AI Lokal**. Modelnya diunduh dari
-rilis `models-v1` repo ini.
+Semua AI berjalan di perangkat, tanpa unggah, dan modelnya diunduh dari rilis `models-v1`
+repo ini (Pengaturan › AI dan pemrosesan):
+
+- **Subtitle**: Whisper / Parakeet, ditambah hapus jeda diam dan potong video lewat transkrip.
+- **Hapus latar**: RVM (orang) dan IS-Net (objek); kuas cerdas SlimSAM untuk memilih objek.
+- **Stabilizer**: per klip di timeline, atau semua klip sekaligus dari sheet Ekspor.
+- **Ekspor**: Sharpen mesin atau Real-ESRGAN ×4 (salah satu), berjalan di latar belakang
+  dengan persen, bisa dibatalkan, dan pindah ke Sharpen bila tidak bergerak 10 detik.
+- **Kecepatan**: "Haluskan gerakan" ×2/×3/×4 dengan frame campuran, tanpa AI.
+- **Musik**: deteksi beat untuk potong/kedip mengikuti lagu, ekstrak audio dari video.
+- **Dubbing**: bacakan subtitle dengan suara AI atau unggah audio.
 
 ## Build
 

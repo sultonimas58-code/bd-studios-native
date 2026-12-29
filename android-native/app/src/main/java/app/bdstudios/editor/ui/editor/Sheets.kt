@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bdstudios.editor.R
+import app.bdstudios.editor.api.ClipKind
 import app.bdstudios.editor.export.EXPORT_RATES
 import app.bdstudios.editor.export.ExportChoice
 import app.bdstudios.editor.export.ExportQuality
@@ -74,7 +75,7 @@ fun ExportSheet(model: EditorViewModel, onDismiss: () -> Unit) {
     val state by model.exports.state.collectAsStateWithLifecycle()
     val editor by model.ui.collectAsStateWithLifecycle()
     var choice by remember { mutableStateOf(model.exports.lastChoice) }
-    var enhance by remember { mutableStateOf(false) }
+    var ai by remember { mutableStateOf(if (editor.enhancing != null) BdAi.Esrgan else BdAi.Off) }
     var note by remember { mutableStateOf<String?>(null) }
     // The progress notification needs the permission from API 33; the
     // export runs either way.
@@ -103,42 +104,103 @@ fun ExportSheet(model: EditorViewModel, onDismiss: () -> Unit) {
         ) {
             when (val now = state) {
                 ExportState.Idle -> {
-                    BdSheetHeader(stringResource(R.string.common_export), "Pilih ukuran dan kualitas video.", close)
+                    BdSheetHeader(stringResource(R.string.common_export), stringResource(R.string.bd_exportPick), close)
                     val view = editor.view
-                    BdLabel("Resolusi")
+                    BdLabel(stringResource(R.string.bd_resolution))
                     BDRESOLUTIONS.chunked(5).forEach { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             row.forEach { (side, name, note) ->
-                                ResolutionCard(name, note, choice.shortSide == side, Modifier.weight(1f)) { choice = choice.copy(shortSide = side) }
+                                ResolutionCard(name, stringResource(note), choice.shortSide == side, Modifier.weight(1f)) { choice = choice.copy(shortSide = side) }
                             }
                         }
                     }
-                    Text("Rasio video sudah dipilih; ukuran keluaran mengikuti bentuk timeline.", style = ConcatType.caption, color = ConcatColors.fgMuted)
+                    Text(stringResource(R.string.bd_aspectPicked), style = ConcatType.caption, color = ConcatColors.fgMuted)
                     BdLabel(stringResource(R.string.common_frameRate))
                     val asTimeline = stringResource(R.string.export_asTheTimeline)
                     BdChips(listOf<Int?>(null) + EXPORT_RATES, choice.fps, { it?.toString() ?: asTimeline }) {
                         choice = choice.copy(fps = it)
                     }
-                    BdLabel("Kualitas")
+                    BdLabel(stringResource(R.string.bd_quality))
                     BdSegment(ExportQuality.entries, choice.quality, { stringResource(it.label) }) { choice = choice.copy(quality = it) }
-                    BdLabel("Pertajam AI")
-                    BdEnhanceCard(on = enhance, onToggle = {
-                        enhance = it
-                        if (it) {
-                            val done = model.enhanceAll()
-                            note = if (done == 0) "Semua klip sudah dipertajam." else "Efek Sharpen ditambahkan ke $done klip."
+
+                    // BD v4's Real-ESRGAN card: Sharpen or Real-ESRGAN ×4, one of the two.
+                    BdLabel(stringResource(R.string.bd_aiQuality))
+                    val enhancing = editor.enhancing
+                    BdSegment(BdAi.entries, ai, { stringResource(it.label) }) { pick ->
+                        when (pick) {
+                            BdAi.Off -> {
+                                if (enhancing != null) model.cancelEnhance(false)
+                                note = null
+                            }
+                            BdAi.Sharpen -> {
+                                if (enhancing != null) model.cancelEnhance(false)
+                                model.sharpenAll()
+                            }
+                            BdAi.Esrgan -> model.enhanceAll()
                         }
-                    })
+                        ai = pick
+                    }
+                    BdEnhanceCard(
+                        name = when (ai) {
+                            BdAi.Off -> stringResource(R.string.bd_aiOff)
+                            BdAi.Sharpen -> stringResource(R.string.bd_sharpen)
+                            BdAi.Esrgan -> stringResource(R.string.bd_enhance)
+                        },
+                        note = stringResource(
+                            when (ai) {
+                                BdAi.Off -> R.string.bd_aiOffNote
+                                BdAi.Sharpen -> R.string.bd_sharpenNote
+                                BdAi.Esrgan -> R.string.bd_enhanceNote
+                            },
+                        ),
+                        on = ai != BdAi.Off,
+                        onToggle = { on ->
+                            if (!on) {
+                                if (enhancing != null) model.cancelEnhance(false)
+                                ai = BdAi.Off
+                            } else {
+                                ai = BdAi.Esrgan
+                                model.enhanceAll()
+                            }
+                        },
+                    )
+                    if (enhancing != null) {
+                        val done = 1.0 - (enhancing.second * enhancing.second)
+                        LinearProgressIndicator(progress = { done.toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50)))
+                        Text(stringResource(R.string.bd_enhanceRunning, (done * 100).toInt(), editor.enhanceLeft), style = ConcatType.caption, color = ConcatColors.fgMuted)
+                        if (editor.enhanceStalled) {
+                            Text(stringResource(R.string.bd_stalled), style = ConcatType.caption, color = ConcatColors.warn)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { model.cancelEnhance(true); ai = BdAi.Sharpen }) { Text(stringResource(R.string.bd_switchToSharpen)) }
+                                OutlinedButton(onClick = { model.cancelEnhance(false); ai = BdAi.Off }) { Text(stringResource(R.string.common_cancel)) }
+                            }
+                        } else {
+                            OutlinedButton(onClick = { model.cancelEnhance(false); ai = BdAi.Off }) { Text(stringResource(R.string.common_cancel)) }
+                        }
+                    }
+
+                    // The Stabilizer, written into the project so the export carries it.
+                    val mainTrack = editor.view?.tracks?.lastOrNull()?.id
+                    val videos = editor.view?.clips?.filter { it.kind == ClipKind.Video && it.trackId == mainTrack } ?: emptyList()
+                    val stabilized = videos.isNotEmpty() && videos.all { it.stabilize != null }
+                    BdLabel(stringResource(R.string.bd_stabilize))
+                    BdToggleRow(
+                        name = stringResource(R.string.bd_stabilizeExport),
+                        note = stringResource(R.string.bd_stabHint),
+                        on = stabilized,
+                        enabled = videos.isNotEmpty(),
+                        onToggle = { model.stabilizeAll(it) },
+                    )
                     note?.let { Text(it, style = ConcatType.caption, color = ConcatColors.accent) }
                     if (view != null && view.duration > 0) {
                         val bytes = choice.estimate(view.width, view.height, view.fps, view.duration)
                         val side = BDRESOLUTIONS.first { it.first == choice.shortSide }.second
                         BdInfoRow(
-                            "$side · ${choice.fps?.let { "$it fps" } ?: "fps timeline"} · ${stringResource(choice.quality.label)}",
+                            "$side · ${choice.fps?.let { "$it fps" } ?: stringResource(R.string.bd_fpsTimeline)} · ${stringResource(choice.quality.label)}",
                             "± ${sizeLabel(bytes)}",
                         )
                     }
-                    BdRedButton(stringResource(R.string.common_export), enabled = true, onClick = ::start)
+                    BdRedButton(stringResource(R.string.common_export), enabled = enhancing == null, onClick = ::start)
                 }
                 is ExportState.Running -> {
                     BdSheetHeader(stringResource(R.string.phoneSheets_exporting, now.title), now.stage, null)
@@ -163,10 +225,13 @@ fun ExportSheet(model: EditorViewModel, onDismiss: () -> Unit) {
     }
 }
 
+/** What the AI quality card is set to: off, the engine's Sharpen, or Real-ESRGAN ×4. */
+private enum class BdAi(val label: Int) { Off(R.string.bd_aiOff), Sharpen(R.string.bd_sharpen), Esrgan(R.string.bd_enhance) }
+
 /** The resolutions BD v4 offers, 4K last. */
 val BDRESOLUTIONS = listOf(
-    Triple(480, "480p", "Hemat"), Triple(720, "720p", "HD"), Triple(1080, "1080p", "Full HD"),
-    Triple(1440, "2K", "QHD"), Triple(2160, "4K", "Ultra HD"),
+    Triple(480, "480p", R.string.bd_saver), Triple(720, "720p", R.string.bd_hd), Triple(1080, "1080p", R.string.bd_fullHd),
+    Triple(1440, "2K", R.string.bd_qhd), Triple(2160, "4K", R.string.bd_ultraHd),
 )
 
 @Composable
@@ -238,7 +303,7 @@ private fun <T> BdSegment(options: List<T>, chosen: T, label: @Composable (T) ->
 }
 
 @Composable
-private fun BdEnhanceCard(on: Boolean, onToggle: (Boolean) -> Unit) {
+private fun BdEnhanceCard(name: String, note: String, on: Boolean, onToggle: (Boolean) -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     Row(
         Modifier.fillMaxWidth().clip(shape)
@@ -251,14 +316,32 @@ private fun BdEnhanceCard(on: Boolean, onToggle: (Boolean) -> Unit) {
         }
         Spacer(Modifier.width(Spacing.md))
         Column(Modifier.weight(1f)) {
-            Text("Real-ESRGAN ×2", style = ConcatType.heading.copy(fontSize = 14.sp), color = ConcatColors.fg)
-            Text(
-                "Pertajam dan perbesar video. Di HP memakai Sharpen mesin; ESRGAN penuh ada di Windows/Linux.",
-                style = ConcatType.caption.copy(fontSize = 11.sp), color = ConcatColors.fgMuted,
-            )
+            Text(name, style = ConcatType.heading.copy(fontSize = 14.sp), color = ConcatColors.fg)
+            Text(note, style = ConcatType.caption.copy(fontSize = 11.sp), color = ConcatColors.fgMuted)
         }
         Spacer(Modifier.width(Spacing.sm))
         Switch(checked = on, onCheckedChange = onToggle,
+            colors = SwitchDefaults.colors(checkedThumbColor = ConcatColors.onAccent, checkedTrackColor = ConcatColors.accent))
+    }
+}
+
+@Composable
+private fun BdToggleRow(name: String, note: String, on: Boolean, enabled: Boolean, onToggle: (Boolean) -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(ConcatColors.launchRaised).border(1.dp, if (on) ConcatColors.accent else ConcatColors.line, shape).padding(Spacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(ConcatColors.accent), contentAlignment = Alignment.Center) {
+            ConcatIcon(ConcatIcons.BendSmooth, tint = ConcatColors.onAccent, size = 20.dp)
+        }
+        Spacer(Modifier.width(Spacing.md))
+        Column(Modifier.weight(1f)) {
+            Text(name, style = ConcatType.heading.copy(fontSize = 14.sp), color = ConcatColors.fg)
+            Text(note, style = ConcatType.caption.copy(fontSize = 11.sp), color = ConcatColors.fgMuted, maxLines = 3)
+        }
+        Spacer(Modifier.width(Spacing.sm))
+        Switch(checked = on, enabled = enabled, onCheckedChange = onToggle,
             colors = SwitchDefaults.colors(checkedThumbColor = ConcatColors.onAccent, checkedTrackColor = ConcatColors.accent))
     }
 }

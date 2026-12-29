@@ -111,7 +111,7 @@ import kotlinx.coroutines.delay
 internal enum class Menu { Root, Audio, Text }
 
 /** A tool's options, open above the toolbar. */
-internal enum class Panel { Speed, Volume, Opacity, Fade, Crop, Mask, Animation, TextNew, TextEdit, Effects, Filters, Transitions, Aspect, Background, Captions, Speech, Voiceover, Stickers, Cover, BdFilter, BdWatermark, BdAi }
+internal enum class Panel { Speed, Volume, Opacity, Fade, Crop, Mask, Animation, TextNew, TextEdit, Effects, Filters, Transitions, Aspect, Background, Captions, Speech, Voiceover, Stickers, Cover, BdFilter, BdWatermark, BdCutout, BdStabilize, BdSmooth, BdBeats, Dubbing }
 
 /** The panels that belong to the selected clip, closed when it is let go. */
 private val CLIP_PANELS = setOf(Panel.Speed, Panel.Volume, Panel.Opacity, Panel.Fade, Panel.Crop, Panel.Mask, Panel.Animation, Panel.TextEdit, Panel.Effects, Panel.Filters)
@@ -204,6 +204,9 @@ fun EditorScreen(path: String, session: Int, onClosed: () -> Unit, startTool: St
     }
     val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         model.import(uris, audio = true)
+    }
+    val pickExtract = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) model.importAndExtract(uri)
     }
     val pickReplacement = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         model.replace(uri)
@@ -404,7 +407,11 @@ fun EditorScreen(path: String, session: Int, onClosed: () -> Unit, startTool: St
                                     catalogueShelf = Shelf.Filters
                                 }, onClose = close)
                                 Panel.BdWatermark -> BdWatermarkPanel(model, close)
-                                Panel.BdAi -> BdAiPanel(onPick = { panel = it }, onClose = close)
+                                Panel.BdCutout -> selected?.let { BdCutoutPanel(model, close) }
+                                Panel.BdStabilize -> selected?.let { BdStabilizePanel(model, close) }
+                                Panel.BdSmooth -> selected?.let { BdSmoothPanel(model, close) }
+                                Panel.BdBeats -> BdBeatsPanel(model, close)
+                                Panel.Dubbing -> BdDubbingPanel(model, speech, close)
                                 Panel.Transitions -> PackagePanel(Shelf.Transitions, catalogue, model, onMore = {
                                     catalogueAdjust = false
                                     catalogueShelf = Shelf.Transitions
@@ -461,6 +468,7 @@ fun EditorScreen(path: String, session: Int, onClosed: () -> Unit, startTool: St
                                 catalogueShelf = shelf
                             },
                             model = model,
+                            pickExtract = { pickExtract.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
                         ),
                     )
                     Toolbar(tools, key = "${selected?.kind}-${selected != null}-$menu")
@@ -610,7 +618,7 @@ private fun BdTopBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ConcatIcon(ConcatIcons.ChevronLeft, size = 22.dp, tint = ConcatColors.fg)
-            Text("Kembali", style = ConcatType.label.copy(fontSize = 14.sp), color = ConcatColors.fg)
+            Text(stringResource(R.string.bd_back), style = ConcatType.label.copy(fontSize = 14.sp), color = ConcatColors.fg)
         }
         Box(
             Modifier.weight(1f).fillMaxHeight().clickable(onClickLabel = stringResource(R.string.phoneCommon_rename), onClick = onRename),
@@ -768,6 +776,8 @@ private class ToolActions(
     val split: () -> Unit,
     val catalogue: (Shelf, Boolean) -> Unit,
     val model: EditorViewModel,
+    /** Extract audio: the selected sound clip's, or one picked from the phone. */
+    val pickExtract: () -> Unit = {},
 )
 
 /** The toolbar for what is selected (or the menu open when nothing is): only what the engine does. */
@@ -783,43 +793,48 @@ private fun toolsFor(selected: Clip?, menu: Menu, mainTrackId: String?, panel: P
                 // clip pick the one under the playhead first.
                 fun onMain(which: Panel) = { a.selectMain(); a.openPanel(which) }
                 listOf(
-                    Tool(ConcatIcons.Razor, "Trim", onClick = a.selectMain),
-                    Tool(ConcatIcons.Music, "Musik") { a.setMenu(Menu.Audio) },
-                    Tool(ConcatIcons.Filter, "Filter", active = panel == Panel.BdFilter || panel == Panel.Filters, onClick = onMain(Panel.BdFilter)),
-                    Tool(ConcatIcons.Sparkle, "Animasi", active = panel == Panel.Animation || panel == Panel.Effects, onClick = onMain(Panel.Effects)),
-                    Tool(ConcatIcons.TextMark, "Teks") { a.setMenu(Menu.Text) },
-                    Tool(ConcatIcons.Stamp, "Watermark", active = panel == Panel.BdWatermark, onClick = open(Panel.BdWatermark)),
-                    Tool(ConcatIcons.Image, "Overlay", onClick = a.addOverlay),
-                    Tool(ConcatIcons.SpeedConstant, "Kecepatan", active = panel == Panel.Speed, onClick = onMain(Panel.Speed)),
-                    Tool(ConcatIcons.Rows, "Subtitle", active = panel == Panel.Captions, onClick = open(Panel.Captions)),
-                    Tool(ConcatIcons.Wand, "AI Lokal", active = panel == Panel.BdAi, onClick = open(Panel.BdAi)),
-                    Tool(ConcatIcons.Fit, "Rasio", active = panel == Panel.Aspect, onClick = open(Panel.Aspect)),
-                    Tool(ConcatIcons.Slot, "Latar belakang", active = panel == Panel.Background, onClick = open(Panel.Background)),
-                    Tool(ConcatIcons.Volume, "Volume", active = panel == Panel.Volume, onClick = onMain(Panel.Volume)),
-                    Tool(ConcatIcons.Reverse, "Playback", onClick = {
+                    Tool(ConcatIcons.Razor, stringResource(R.string.bd_trim), onClick = a.selectMain),
+                    Tool(ConcatIcons.Music, stringResource(R.string.bd_music)) { a.setMenu(Menu.Audio) },
+                    Tool(ConcatIcons.Filter, stringResource(R.string.bd_filter), active = panel == Panel.BdFilter || panel == Panel.Filters, onClick = onMain(Panel.BdFilter)),
+                    Tool(ConcatIcons.Sparkle, stringResource(R.string.bd_effects), active = panel == Panel.Effects, onClick = onMain(Panel.Effects)),
+                    Tool(ConcatIcons.Wand, stringResource(R.string.bd_animation), active = panel == Panel.Animation, onClick = onMain(Panel.Animation)),
+                    Tool(ConcatIcons.TextMark, stringResource(R.string.bd_text)) { a.setMenu(Menu.Text) },
+                    Tool(ConcatIcons.Rows, stringResource(R.string.bd_captions), active = panel == Panel.Captions, onClick = open(Panel.Captions)),
+                    Tool(ConcatIcons.Stamp, stringResource(R.string.bd_watermark), active = panel == Panel.BdWatermark, onClick = open(Panel.BdWatermark)),
+                    Tool(ConcatIcons.Image, stringResource(R.string.bd_overlay), onClick = a.addOverlay),
+                    Tool(ConcatIcons.Fit, stringResource(R.string.bd_ratio), active = panel == Panel.Aspect, onClick = open(Panel.Aspect)),
+                    Tool(ConcatIcons.Slot, stringResource(R.string.bd_background), active = panel == Panel.Background, onClick = open(Panel.Background)),
+                    Tool(ConcatIcons.SpeedConstant, stringResource(R.string.bd_speed), active = panel == Panel.Speed || panel == Panel.BdSmooth, onClick = onMain(Panel.Speed)),
+                    Tool(ConcatIcons.Volume, stringResource(R.string.bd_volume), active = panel == Panel.Volume, onClick = onMain(Panel.Volume)),
+                    Tool(ConcatIcons.Reverse, stringResource(R.string.bd_playback), onClick = {
                         val clip = a.view?.clip(a.model.ui.value.selected) ?: a.view?.clips?.firstOrNull { it.trackId == mainTrackId && it.kind == ClipKind.Video }
                         if (clip == null) a.selectMain() else { a.model.select(clip.id); a.model.reverse() }
                     }),
-                    Tool(ConcatIcons.FlipH, "Mirror", onClick = {
+                    Tool(ConcatIcons.FlipH, stringResource(R.string.bd_mirror), onClick = {
                         val clip = a.view?.clips?.firstOrNull { it.id == a.model.ui.value.selected }
                         if (clip == null) a.selectMain() else a.model.flip()
                     }),
-                    Tool(ConcatIcons.Frame, "Potong", active = panel == Panel.Crop, onClick = onMain(Panel.Crop)),
-                    Tool(ConcatIcons.Transition, stringResource(R.string.mediaPane_transitions), active = panel == Panel.Transitions, onClick = open(Panel.Transitions)),
-                    Tool(ConcatIcons.Sticker, stringResource(R.string.mediaPane_stickers), active = panel == Panel.Stickers, onClick = open(Panel.Stickers)),
-                    Tool(ConcatIcons.Sliders, stringResource(R.string.common_adjust)) {
-                        a.selectMain()
-                        a.catalogue(Shelf.Effects, true)
-                    },
-                    Tool(ConcatIcons.Import, stringResource(R.string.common_media), onClick = a.addMedia),
+                    Tool(ConcatIcons.Frame, stringResource(R.string.bd_crop), active = panel == Panel.Crop, onClick = onMain(Panel.Crop)),
+                    Tool(ConcatIcons.Transition, stringResource(R.string.bd_transitions), active = panel == Panel.Transitions, onClick = open(Panel.Transitions)),
+                    Tool(ConcatIcons.Sticker, stringResource(R.string.bd_stickers), active = panel == Panel.Stickers, onClick = open(Panel.Stickers)),
                 )
             }
             Menu.Audio -> listOf(
                 Tool(ConcatIcons.ChevronLeft, "") { a.setMenu(Menu.Root) },
-                Tool(ConcatIcons.Import, stringResource(R.string.sounds_sounds), onClick = a.addAudio),
+                Tool(ConcatIcons.Import, stringResource(R.string.bd_music), onClick = a.addAudio),
                 Tool(ConcatIcons.Mic, stringResource(R.string.voiceover_title), active = panel == Panel.Voiceover, onClick = open(Panel.Voiceover)),
                 Tool(ConcatIcons.Waveform, stringResource(R.string.speech_textToSpeech), active = panel == Panel.Speech, onClick = open(Panel.Speech)),
-                Tool(ConcatIcons.Rows, stringResource(R.string.captions_captions), active = panel == Panel.Captions, onClick = open(Panel.Captions)),
+                Tool(ConcatIcons.Rows, stringResource(R.string.bd_dubbing), active = panel == Panel.Dubbing, onClick = open(Panel.Dubbing)),
+                Tool(ConcatIcons.Curves, stringResource(R.string.bd_beats), active = panel == Panel.BdBeats, onClick = {
+                    val clip = a.view?.clip(a.model.ui.value.selected)?.takeIf { it.kind == ClipKind.Audio } ?: a.view?.clips?.filter { it.kind == ClipKind.Audio }?.minByOrNull { it.start }
+                    if (clip != null) a.model.select(clip.id)
+                    a.openPanel(Panel.BdBeats)
+                }),
+                Tool(ConcatIcons.Export, stringResource(R.string.bd_extract), onClick = {
+                    val clip = a.view?.clip(a.model.ui.value.selected)?.takeIf { it.kind.hasSound }
+                    if (clip != null) a.model.extractAudio(clip.id) else a.pickExtract()
+                }),
+                Tool(ConcatIcons.Rows, stringResource(R.string.bd_captions), active = panel == Panel.Captions, onClick = open(Panel.Captions)),
             )
             Menu.Text -> listOf(
                 Tool(ConcatIcons.ChevronLeft, "") { a.setMenu(Menu.Root) },
@@ -847,6 +862,12 @@ private fun toolsFor(selected: Clip?, menu: Menu, mainTrackId: String?, panel: P
         if (selected.kind == ClipKind.Text) add(Tool(ConcatIcons.TextMark, stringResource(R.string.titleBar_edit), active = panel == Panel.TextEdit, onClick = open(Panel.TextEdit)))
         add(Tool(ConcatIcons.Split, stringResource(R.string.phoneEditor_split), onClick = a.split))
         if (selected.kind != ClipKind.Text) add(Tool(ConcatIcons.SpeedConstant, stringResource(R.string.common_speed), active = panel == Panel.Speed, onClick = open(Panel.Speed)))
+        if (selected.kind == ClipKind.Video) {
+            val smoothing = m.ui.value.smoothing?.takeIf { it.first == selected.id }
+            add(Tool(ConcatIcons.Curves, stringResource(R.string.bd_smooth), active = smoothing != null || panel == Panel.BdSmooth, onClick = open(Panel.BdSmooth)))
+            add(Tool(ConcatIcons.BendSmooth, stringResource(R.string.bd_stabilize), active = selected.stabilize != null || panel == Panel.BdStabilize, onClick = open(Panel.BdStabilize)))
+        }
+        if (picture) add(Tool(ConcatIcons.MaskHeart, stringResource(R.string.bd_cutout), active = selected.cutout != null || panel == Panel.BdCutout, onClick = open(Panel.BdCutout)))
         if (sound) add(Tool(ConcatIcons.Volume, stringResource(R.string.phoneCommon_volume), active = panel == Panel.Volume, onClick = open(Panel.Volume)))
         if (sound) add(Tool(ConcatIcons.Curves, stringResource(R.string.motion_fade), active = panel == Panel.Fade, onClick = open(Panel.Fade)))
         add(Tool(ConcatIcons.Trash, stringResource(R.string.common_delete), onClick = m::delete))

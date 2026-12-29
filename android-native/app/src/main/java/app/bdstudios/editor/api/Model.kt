@@ -129,6 +129,12 @@ data class Clip(
     val masks: List<JSONObject> = emptyList(),
     /** The entrance (`in`), exit (`out`) and loop (`loop`), or none. */
     val motion: JSONObject? = null,
+    /** BD: what a cutout keeps (`subject` "person" or "object"), or none. */
+    val cutout: JSONObject? = null,
+    /** BD: the camera shake a stabilized clip takes out, or none. */
+    val stabilize: JSONObject? = null,
+    /** BD: the Real-ESRGAN copy, or none. */
+    val enhanced: JSONObject? = null,
 ) {
     val end get() = start + duration
 
@@ -243,6 +249,9 @@ data class ProjectView(
                         crop = it.optJSONObject("crop"),
                         masks = it.optJSONArray("masks")?.let { list -> (0 until list.length()).mapNotNull { i -> list.optJSONObject(i) } }.orEmpty(),
                         motion = it.optJSONObject("motion"),
+                        cutout = it.optJSONObject("cutout"),
+                        stabilize = it.optJSONObject("stabilize"),
+                        enhanced = it.optJSONObject("enhanced"),
                     )
                 }.sortedBy { it.start },
                 createdId = json.optString("createdId").ifEmpty { null },
@@ -317,7 +326,13 @@ data class ModelInfo(
 data class VoiceItem(val id: Int, val name: String, val family: String)
 
 /** `models.list`: what hears (captions), what reads aloud, and the voices. */
-data class ModelsInfo(val transcribers: List<ModelInfo>, val speech: List<ModelInfo>, val voices: List<VoiceItem>) {
+data class ModelsInfo(
+    val transcribers: List<ModelInfo>,
+    val speech: List<ModelInfo>,
+    val voices: List<VoiceItem>,
+    /** The picture models: cutout, smart brush and Enhance. */
+    val vision: List<ModelInfo> = emptyList(),
+) {
     companion object {
         val EMPTY = ModelsInfo(emptyList(), emptyList(), emptyList())
 
@@ -327,6 +342,7 @@ data class ModelsInfo(val transcribers: List<ModelInfo>, val speech: List<ModelI
             voices = (json.optJSONArray("voices") ?: JSONArray()).objects().map {
                 VoiceItem(it.optInt("id"), it.optString("name"), it.optString("family"))
             },
+            vision = (json.optJSONArray("vision") ?: JSONArray()).objects().map(ModelInfo::from),
         )
     }
 }

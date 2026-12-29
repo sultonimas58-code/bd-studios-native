@@ -510,6 +510,122 @@ pub enum Request {
         /// The job [`Started`] named.
         job: String,
     },
+    /// Writes the span a video clip shows of its file through Real-ESRGAN,
+    /// into the project's cache, as a job: [`Event::EnhanceProgress`] as it
+    /// goes, ending in [`Event::EnhanceDone`] or [`Event::EnhanceFailed`].
+    /// The clip is not touched yet: [`Request::ClipsUseEnhanced`] points it
+    /// at the copy. One enhancement runs at a time; cancel it with
+    /// [`Request::EnhanceCancel`].
+    #[serde(rename = "clips.enhance")]
+    ClipsEnhance {
+        /// The project folder.
+        path: String,
+        /// The video or image clip.
+        clip_id: String,
+        /// How much larger the copy is; 2 when absent, at most 4.
+        #[serde(default)]
+        scale: Option<f32>,
+    },
+    /// Points a clip at the enhanced copy [`Event::EnhanceDone`] named -
+    /// one undo step. Refused when the clip has moved on its file since.
+    #[serde(rename = "clips.useEnhanced")]
+    ClipsUseEnhanced {
+        /// The project folder.
+        path: String,
+        /// The clip the enhancement was asked for.
+        clip_id: String,
+        /// The copy, as [`Event::EnhanceDone`] gave it.
+        file: String,
+        /// The seconds of the original before the copy's start.
+        #[serde(default)]
+        offset: f64,
+        /// The in-point the original span was written from.
+        source_start: f64,
+        /// The seconds of file the span covers.
+        covered: f64,
+    },
+    /// Turns the enhanced look of a clip on or off: on shows the copy the
+    /// clip was enhanced into, off the file it came from - one undo step.
+    #[serde(rename = "clips.setEnhanced")]
+    ClipsSetEnhanced {
+        /// The project folder.
+        path: String,
+        /// The clip.
+        clip_id: String,
+        /// True for the enhanced copy.
+        on: bool,
+    },
+    /// Stops the running enhancement. Its job then ends with
+    /// [`Event::EnhanceFailed`] carrying [`ErrorCode::Cancelled`].
+    #[serde(rename = "enhance.cancel")]
+    EnhanceCancel {
+        /// The job [`Started`] named.
+        job: String,
+    },
+    /// Writes the span a video clip shows of its file with `factor` times
+    /// the frames (in-between frames blended, no model needed), into the
+    /// project's cache, as a job: [`Event::SmoothProgress`] as it goes,
+    /// ending in [`Event::SmoothDone`] or [`Event::SmoothFailed`]. The
+    /// clip is pointed at the copy by [`Request::ClipsUseSmoothed`].
+    #[serde(rename = "clips.smooth")]
+    ClipsSmooth {
+        /// The project folder.
+        path: String,
+        /// The video clip.
+        clip_id: String,
+        /// Frames written per source frame, 2 to 4; 2 when absent.
+        #[serde(default)]
+        factor: Option<u32>,
+    },
+    /// Points a clip at the smoothed copy [`Event::SmoothDone`] named: one
+    /// undo step, refused when the clip moved on its file meanwhile.
+    #[serde(rename = "clips.useSmoothed")]
+    ClipsUseSmoothed {
+        /// The project folder.
+        path: String,
+        /// The clip the run was asked for.
+        clip_id: String,
+        /// The copy, as [`Event::SmoothDone`] gave it.
+        file: String,
+        /// The in-point the copy was written from.
+        source_start: f64,
+        /// The seconds of file the copy covers.
+        covered: f64,
+    },
+    /// Stops the running smoothing. Its job then ends with
+    /// [`Event::SmoothFailed`] carrying [`ErrorCode::Cancelled`].
+    #[serde(rename = "smooth.cancel")]
+    SmoothCancel {
+        /// The job [`Started`] named.
+        job: String,
+    },
+    /// Listens to a sound or video clip's file for its beats, as a job:
+    /// [`Event::BeatsProgress`] as it goes, ending in [`Event::BeatsDone`]
+    /// with the beats' seconds in the file, or [`Event::BeatsFailed`].
+    #[serde(rename = "beats.listen")]
+    BeatsListen {
+        /// The project folder.
+        path: String,
+        /// The clip to listen through.
+        clip_id: String,
+    },
+    /// Stops the running listen. Its job then ends with
+    /// [`Event::BeatsFailed`] carrying [`ErrorCode::Cancelled`].
+    #[serde(rename = "beats.cancel")]
+    BeatsCancel {
+        /// The job [`Started`] named.
+        job: String,
+    },
+    /// Writes the sound of a video clip's file into the project's cache as
+    /// an audio file, as a job: [`Event::AudioExtracted`] when written.
+    /// Import it with `media.import`.
+    #[serde(rename = "media.extractAudio")]
+    MediaExtractAudio {
+        /// The project folder.
+        path: String,
+        /// The video clip.
+        clip_id: String,
+    },
 
     /// Composites the true frame at one instant. Written as a PNG to
     /// `output` when there is one, and handed back inline as a
@@ -861,6 +977,10 @@ pub struct ModelsInfo {
     pub speech: Vec<ModelInfo>,
     /// The voices the speech models read with.
     pub voices: Vec<VoiceItem>,
+    /// The picture models: cutting a person or object out, the brush that
+    /// picks what to cut, and the upscaler behind Real-ESRGAN.
+    #[serde(default)]
+    pub vision: Vec<ModelInfo>,
 }
 
 /// One speech model.
@@ -1552,6 +1672,149 @@ pub enum Event {
         /// Why.
         error: ApiError,
     },
+    /// An enhancement moved on.
+    #[serde(rename = "enhance.progress")]
+    EnhanceProgress {
+        /// The job.
+        job: String,
+        /// The project folder.
+        path: String,
+        /// The clip being enhanced.
+        clip_id: String,
+        /// True while the model downloads, false while it runs.
+        fetching: bool,
+        /// How far along, `0..=1`.
+        fraction: f32,
+    },
+    /// The enhanced copy is written. The job is over; pass its fields to
+    /// `clips.useEnhanced` to show it.
+    #[serde(rename = "enhance.done")]
+    EnhanceDone {
+        /// The job.
+        job: String,
+        /// The project folder.
+        path: String,
+        /// The clip it was asked for.
+        clip_id: String,
+        /// The copy.
+        file: String,
+        /// Seconds of the original before the copy's start.
+        offset: f64,
+        /// The in-point it was written from.
+        source_start: f64,
+        /// The seconds of file it covers.
+        covered: f64,
+    },
+    /// The enhancement did not finish. The job is over.
+    #[serde(rename = "enhance.failed")]
+    EnhanceFailed {
+        /// The job.
+        job: String,
+        /// The project folder.
+        path: String,
+        /// Why.
+        error: ApiError,
+    },
+    /// A smoothing run moved on.
+    #[serde(rename = "smooth.progress")]
+    SmoothProgress {
+        /// The job.
+        job: String,
+        /// The project folder.
+        path: String,
+        /// The clip being smoothed.
+        clip_id: String,
+        /// How far the copy is, `0..=1`.
+        fraction: f32,
+    },
+    /// The smoothed copy is written. The job is over.
+    #[serde(rename = "smooth.done")]
+    SmoothDone {
+        /// The job.
+        job: String,
+        /// The project folder.
+        path: String,
+        /// The clip it was asked for.
+        clip_id: String,
+        /// The copy.
+        file: String,
+        /// The in-point it was written from.
+        source_start: f64,
+        /// The seconds of file it covers.
+        covered: f64,
+    },
+    /// The smoothing did not finish. The job is over.
+    #[serde(rename = "smooth.failed")]
+    SmoothFailed {
+        /// The job.
+        job: String,
+        /// The project folder.
+        path: String,
+        /// Why.
+        error: ApiError,
+    },
+    /// A listen for beats moved on.
+    #[serde(rename = "beats.progress")]
+    BeatsProgress {
+        /// The job.
+        job: String,
+        /// The project folder.
+        path: String,
+        /// The clip heard.
+        clip_id: String,
+        /// How far along, `0..=1`.
+        fraction: f32,
+    },
+    /// The listen is done. The job is over.
+    #[serde(rename = "beats.done")]
+    BeatsDone {
+        /// The job.
+        job: String,
+        /// The project folder.
+        path: String,
+        /// The clip heard.
+        clip_id: String,
+        /// Every beat's instant in seconds into the file, ascending.
+        beats: Vec<f64>,
+        /// Beats a minute, when there were two or more to tell.
+        tempo: Option<f64>,
+    },
+    /// The listen did not finish. The job is over.
+    #[serde(rename = "beats.failed")]
+    BeatsFailed {
+        /// The job.
+        job: String,
+        /// The project folder.
+        path: String,
+        /// The clip heard.
+        clip_id: String,
+        /// Why.
+        error: ApiError,
+    },
+    /// A video's sound was written out as a file. The job is over.
+    #[serde(rename = "audio.extracted")]
+    AudioExtracted {
+        /// The job.
+        job: String,
+        /// The project folder.
+        path: String,
+        /// The video clip heard.
+        clip_id: String,
+        /// The sound file, ready for `media.import`.
+        file: String,
+        /// Its length in seconds.
+        duration: f64,
+    },
+    /// The sound could not be written out. The job is over.
+    #[serde(rename = "audio.extractFailed")]
+    AudioExtractFailed {
+        /// The job.
+        job: String,
+        /// The project folder.
+        path: String,
+        /// Why.
+        error: ApiError,
+    },
 }
 
 impl Event {
@@ -1585,7 +1848,18 @@ impl Event {
             | Event::SpeechFailed { job, .. }
             | Event::ReverseProgress { job, .. }
             | Event::ReverseDone { job, .. }
-            | Event::ReverseFailed { job, .. } => job,
+            | Event::ReverseFailed { job, .. }
+            | Event::EnhanceProgress { job, .. }
+            | Event::EnhanceDone { job, .. }
+            | Event::EnhanceFailed { job, .. }
+            | Event::SmoothProgress { job, .. }
+            | Event::SmoothDone { job, .. }
+            | Event::SmoothFailed { job, .. }
+            | Event::BeatsProgress { job, .. }
+            | Event::BeatsDone { job, .. }
+            | Event::BeatsFailed { job, .. }
+            | Event::AudioExtracted { job, .. }
+            | Event::AudioExtractFailed { job, .. } => job,
         }
     }
 }

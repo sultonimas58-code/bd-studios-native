@@ -292,6 +292,48 @@ class ConcatApi(val engine: EngineBridge) {
 
     suspend fun reverseCancel(job: String) = request(method("reverse.cancel").put("job", job))
 
+    // -- BD: Real-ESRGAN, smoothing, beats, sound taken out of a video --
+
+    /** Starts writing the clip's span through Real-ESRGAN at [scale]; the job's name. */
+    suspend fun clipsEnhance(path: String, clipId: String, scale: Float = 2f): String =
+        (request(method("clips.enhance").put("path", path).put("clipId", clipId).put("scale", scale)) as JSONObject).getString("job")
+
+    /** The clip shown from the enhanced copy an `enhance.done` [event] named. */
+    suspend fun clipsUseEnhanced(path: String, event: JSONObject) = view(
+        method("clips.useEnhanced").put("path", path).put("clipId", event.getString("clipId"))
+            .put("file", event.getString("file")).put("offset", event.optDouble("offset", 0.0))
+            .put("sourceStart", event.getDouble("sourceStart")).put("covered", event.getDouble("covered")),
+    )
+
+    suspend fun clipsSetEnhanced(path: String, clipId: String, on: Boolean) = view(
+        method("clips.setEnhanced").put("path", path).put("clipId", clipId).put("on", on),
+    )
+
+    suspend fun enhanceCancel(job: String) = request(method("enhance.cancel").put("job", job))
+
+    /** Starts writing the clip's span with [factor] times the frames, blended; the job's name. */
+    suspend fun clipsSmooth(path: String, clipId: String, factor: Int): String =
+        (request(method("clips.smooth").put("path", path).put("clipId", clipId).put("factor", factor)) as JSONObject).getString("job")
+
+    /** The clip shown from the smoothed copy a `smooth.done` [event] named. */
+    suspend fun clipsUseSmoothed(path: String, event: JSONObject) = view(
+        method("clips.useSmoothed").put("path", path).put("clipId", event.getString("clipId"))
+            .put("file", event.getString("file")).put("sourceStart", event.getDouble("sourceStart"))
+            .put("covered", event.getDouble("covered")),
+    )
+
+    suspend fun smoothCancel(job: String) = request(method("smooth.cancel").put("job", job))
+
+    /** Starts hearing the clip's file for its beats; the job's name. */
+    suspend fun beatsListen(path: String, clipId: String): String =
+        (request(method("beats.listen").put("path", path).put("clipId", clipId)) as JSONObject).getString("job")
+
+    suspend fun beatsCancel(job: String) = request(method("beats.cancel").put("job", job))
+
+    /** Starts writing a video clip's sound out as a file; the job's name. */
+    suspend fun mediaExtractAudio(path: String, clipId: String): String =
+        (request(method("media.extractAudio").put("path", path).put("clipId", clipId)) as JSONObject).getString("job")
+
     private fun method(name: String) = JSONObject().put("method", name)
 
     private companion object {
@@ -398,6 +440,21 @@ object Commands {
     /** A whole chain as `updateClip` replaces it: [field] is "videoEffects" or "filters". */
     fun setChain(clipId: String, field: String, chain: List<JSONObject>) =
         updateClip(clipId, JSONObject().put(field, JSONArray().apply { chain.forEach { put(it) } }))
+
+    /** A cutout on a picture clip: `{"mode":"auto","subject":"person"|"object","feather":...}`, or null for none. */
+    fun setClipCutout(clipId: String, cutout: JSONObject?) = op("setClipCutout").put("clipId", clipId).put("cutout", cutout ?: JSONObject.NULL)
+
+    fun cutout(subject: String, feather: Double = 0.01) =
+        JSONObject().put("mode", "auto").put("subject", subject).put("feather", feather)
+
+    /** A stabilization on a picture clip: `{"smoothness":0..1,"maxZoom":1.0..,"keepRotation":bool}`, or null for none. */
+    fun setClipStabilize(clipId: String, stabilize: JSONObject?) = op("setClipStabilize").put("clipId", clipId).put("stabilize", stabilize ?: JSONObject.NULL)
+
+    fun stabilize(smoothness: Double = 0.6, keepRotation: Boolean = true) =
+        JSONObject().put("smoothness", smoothness).put("maxZoom", 1.05).put("keepRotation", keepRotation).put("tripod", false)
+
+    /** The beats a file is marked with: "zoom", "every", "second" or "bar"; null for none. */
+    fun setMediaBeats(mediaId: String, marks: String?) = op("setMediaBeats").put("mediaId", mediaId).put("marks", marks ?: JSONObject.NULL)
 
     fun batch(commands: List<JSONObject>) = op("batch").put("commands", JSONArray().apply { commands.forEach { put(it) } })
 

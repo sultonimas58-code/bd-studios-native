@@ -74,6 +74,8 @@ class SpeechViewModel(application: Application, private val path: String) : Andr
     private var editor: EditorViewModel? = null
     private var at = 0.0
     private var finished: (() -> Unit)? = null
+    /** The words of the last reading, cleared from the field when it lands. */
+    private var said = ""
 
     init {
         viewModelScope.launch { api.rawEvents.collect { tracker.offer(it) } }
@@ -84,7 +86,7 @@ class SpeechViewModel(application: Application, private val path: String) : Andr
             "speech.progress" -> _ui.update { it.copy(stage = event.optString("stage"), fraction = event.optDouble("fraction", 0.0).toFloat()) }
             "speech.done" -> {
                 tracker.stop()
-                _ui.update { it.copy(running = false, text = "") }
+                _ui.update { it.copy(running = false, text = if (it.text == said) "" else it.text) }
                 editor?.placeSound(event.optString("file"), at, getApplication<Application>().getString(R.string.phoneSpeech_readAloud))
                 finished?.invoke()
                 finished = null
@@ -101,19 +103,24 @@ class SpeechViewModel(application: Application, private val path: String) : Andr
     fun chooseVoice(id: Int) = _ui.update { it.copy(voice = id) }
     fun setSpeed(speed: Float) = _ui.update { it.copy(speed = speed) }
 
-    fun speak(editor: EditorViewModel, done: () -> Unit) {
+    fun speak(editor: EditorViewModel, done: () -> Unit) = speakAt(editor, _ui.value.text, editor.ui.value.position, done)
+
+    /** [words] read aloud, landing at [when]: a dubbing line under its caption. */
+    fun speakAt(editor: EditorViewModel, words: String, at: Double, done: () -> Unit) {
         val now = _ui.value
         val model = now.model ?: return
         val voice = now.voice ?: 0
-        if (now.text.isBlank()) return
+        if (words.isBlank()) return
         this.editor = editor
-        at = editor.ui.value.position
+        this.at = at
+        val text = words
+        said = words
         finished = done
         _ui.update { it.copy(running = true, stage = "starting", fraction = 0f, error = null) }
         tracker.expect()
         viewModelScope.launch {
             try {
-                tracker.start(api.speechSpeak(path, now.text.trim(), model, voice, now.speed.toDouble()))
+                tracker.start(api.speechSpeak(path, text.trim(), model, voice, now.speed.toDouble()))
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {

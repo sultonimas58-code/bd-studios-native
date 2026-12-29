@@ -264,6 +264,10 @@ pub struct Api {
     speech: Arc<concat_speech::Speech>,
     /// The one-at-a-time slot reversed copies are written through.
     reversers: Arc<concat_host::Reversers>,
+    /// The one-at-a-time slot Real-ESRGAN copies are written through.
+    enhancers: Arc<concat_host::Enhancers>,
+    /// The one-at-a-time slot smoothed copies are written through.
+    smoothers: Arc<concat_host::Smoothers>,
 }
 
 /// A way to stop the jobs of one [`Api`] from any thread, without waiting
@@ -315,6 +319,7 @@ impl Api {
                 events(event);
             })
         };
+        let enhancers = Arc::new(concat_host::Enhancers::new(&dirs.data));
         Api {
             book,
             titles: Titles::new(&dirs),
@@ -332,6 +337,8 @@ impl Api {
             transcriber: Arc::new(concat_speech::Transcriber::new()),
             speech: Arc::new(concat_speech::Speech::new()),
             reversers: Arc::new(concat_host::Reversers::new()),
+            enhancers,
+            smoothers: Arc::new(concat_host::Smoothers::new()),
         }
     }
 
@@ -644,6 +651,48 @@ impl Api {
             Request::ReverseCancel { job } => {
                 self.cancel_reverse(&job)?;
                 Ok(Reply::Done(Done {}))
+            }
+            Request::ClipsEnhance { path, clip_id, scale } => {
+                Ok(Reply::Started(self.enhance(&path, &clip_id, scale)?))
+            }
+            Request::ClipsUseEnhanced {
+                path,
+                clip_id,
+                file,
+                offset,
+                source_start,
+                covered,
+            } => view(self.use_enhanced(&path, &clip_id, &file, offset, source_start, covered)?),
+            Request::ClipsSetEnhanced { path, clip_id, on } => {
+                view(self.set_enhanced(&path, &clip_id, on)?)
+            }
+            Request::EnhanceCancel { job } => {
+                self.cancel_enhance(&job)?;
+                Ok(Reply::Done(Done {}))
+            }
+            Request::ClipsSmooth { path, clip_id, factor } => {
+                Ok(Reply::Started(self.smooth(&path, &clip_id, factor)?))
+            }
+            Request::ClipsUseSmoothed {
+                path,
+                clip_id,
+                file,
+                source_start,
+                covered,
+            } => view(self.use_smoothed(&path, &clip_id, &file, source_start, covered)?),
+            Request::SmoothCancel { job } => {
+                self.cancel_smooth(&job)?;
+                Ok(Reply::Done(Done {}))
+            }
+            Request::BeatsListen { path, clip_id } => {
+                Ok(Reply::Started(self.listen(&path, &clip_id)?))
+            }
+            Request::BeatsCancel { job } => {
+                self.cancel_listen(&job)?;
+                Ok(Reply::Done(Done {}))
+            }
+            Request::MediaExtractAudio { path, clip_id } => {
+                Ok(Reply::Started(self.extract_audio(&path, &clip_id)?))
             }
             Request::ExportCancel { job } => {
                 self.cancel(&job)?;
@@ -1523,6 +1572,21 @@ impl Api {
                     family: family(voice.family),
                 })
                 .collect(),
+            vision: VISION_MODELS
+                .iter()
+                .map(|(id, label, blurb)| ModelInfo {
+                    id: (*id).to_owned(),
+                    label: (*label).to_owned(),
+                    blurb: (*blurb).to_owned(),
+                    family: String::new(),
+                    english_only: false,
+                    size_bytes: concat_vision::models::MODELS
+                        .iter()
+                        .find(|spec| spec.file == vision_file(id))
+                        .map_or(0, |spec| spec.bytes),
+                    downloaded: concat_vision::models::installed(&self.dirs.data, vision_id(id)),
+                })
+                .collect(),
         })
     }
 
@@ -1537,6 +1601,19 @@ impl Api {
         failed: impl FnOnce(String, String, ApiError) -> Event + Send + 'static,
     ) -> Result<Started, ApiError> {
         let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.background_with_flag(started, label, cancel, work, failed)
+    }
+
+    /// [`Api::background`] with the stop flag the caller made, so that
+    /// [`Request::BeatsCancel`] can raise it.
+    fn background_with_flag(
+        &mut self,
+        started: Started,
+        label: &'static str,
+        cancel: Arc<std::sync::atomic::AtomicBool>,
+        work: impl FnOnce() -> Event + Send + 'static,
+        failed: impl FnOnce(String, String, ApiError) -> Event + Send + 'static,
+    ) -> Result<Started, ApiError> {
         self.book
             .start(JobStatus::running(&started.job, &started.path, ""), cancel);
         let events = Arc::clone(&self.events);
@@ -1557,6 +1634,52 @@ impl Api {
 
     /// [`Request::ModelsDownload`].
     fn download_model(&mut self, kind: &str, id: String) -> Result<Started, ApiError> {
+        if kind == "vision" {
+            let id = id;
+            let started = Started {
+                job: self.jobs.mint(),
+                path: String::new(),
+                output: String::new(),
+            };
+            let job = started.job.clone();
+            let dirs = self.dirs.clone();
+            let events = Arc::clone(&self.events);
+            let model = id.clone();
+            return self.background(
+                started,
+                "model download",
+                move || {
+                    let cancel = std::sync::atomic::AtomicBool::new(false);
+                    let mut last = 0u64;
+                    let mut progress = |received: u64, total: u64| {
+                        if received == total || received - last >= (2 << 20) {
+                            last = received;
+                            events(Event::ModelsProgress {
+                                job: job.clone(),
+                                id: id.clone(),
+                                received,
+                                total,
+                                unpacking: false,
+                            });
+                        }
+                    };
+                    match concat_host::cutout::fetch_model(&dirs.data, vision_id(&id), &cancel, &mut progress)
+                    {
+                        Ok(_) => Event::ModelsDone { job, id },
+                        Err(halt) => Event::ModelsFailed {
+                            job,
+                            id,
+                            error: halt_error(halt, "The download was cancelled"),
+                        },
+                    }
+                },
+                move |job, _, error| Event::ModelsFailed {
+                    job,
+                    id: model,
+                    error,
+                },
+            );
+        }
         let speech = match kind {
             "transcriber" => false,
             "speech" => true,
@@ -1620,6 +1743,8 @@ impl Api {
         match kind {
             "transcriber" => self.transcriber.delete_model(&self.dirs, id),
             "speech" => self.speech.delete_model(&self.dirs, id),
+            "vision" => std::fs::remove_file(concat_vision::models::model_file(&self.dirs.data, vision_id(id)))
+                .map_err(|error| format!("{id}: {error}")),
             other => {
                 return Err(ApiError::invalid(format!(
                     "unknown kind {other:?}: transcriber or speech"
@@ -1941,6 +2066,445 @@ impl Api {
         Ok(())
     }
 
+    /// The clip, its file, the span of the file it shows, and the project
+    /// folder: what the jobs below write copies of.
+    fn span_of(&self, path: &str, clip_id: &str, pictures: bool) -> Result<Span, ApiError> {
+        let session = self.session(path)?;
+        let clip = facts(&session.document(), clip_id)?;
+        let still = match clip.kind {
+            Some(ClipKind::Image) => true,
+            Some(ClipKind::Video) => false,
+            _ if pictures => {
+                return Err(ApiError::invalid(format!(
+                    "clip {clip_id} is not a picture"
+                )));
+            }
+            _ => {
+                return Err(ApiError::invalid(format!(
+                    "clip {clip_id} is neither video nor image"
+                )));
+            }
+        };
+        let media = clip.media.as_ref().ok_or_else(|| {
+            ApiError::invalid(format!("clip {clip_id} has no file"))
+        })?;
+        let length = media.length.map_or(f64::MAX, |l| l.dur().display_seconds());
+        Ok(Span {
+            project: session.path().to_owned(),
+            media_path: media.path.clone(),
+            media_name: media.name.clone(),
+            has_sound: media.has_sound,
+            start: clip.source_start,
+            covered: clip.duration * clip.speed,
+            length,
+            still,
+        })
+    }
+
+    /// [`Request::ClipsEnhance`].
+    fn enhance(
+        &mut self,
+        path: &str,
+        clip_id: &str,
+        scale: Option<f32>,
+    ) -> Result<Started, ApiError> {
+        if self.enhancers.is_busy() {
+            return Err(ApiError::failed("an enhancement is already running"));
+        }
+        let span = self.span_of(path, clip_id, true)?;
+        let scale = scale.unwrap_or(2.0).clamp(1.0, 4.0);
+        let strength = concat_host::enhance::DEFAULT_STRENGTH;
+        // A second either side of the span, so a small trim after is still
+        // inside the copy.
+        let window = (!span.still).then(|| {
+            let from = (span.start - 1.0).max(0.0);
+            let to = (span.start + span.covered + 1.0).min(span.length);
+            (from, (to - from).max(span.covered))
+        });
+        let target = concat_host::enhance::target_for(
+            Path::new(&span.project),
+            &span.media_path,
+            scale,
+            strength,
+            span.still,
+            window,
+        )
+        .ok_or_else(|| ApiError::failed(format!("could not read {}", span.media_path)))?;
+        let request = concat_host::enhance::EnhanceRequest {
+            media_path: span.media_path.clone(),
+            still: span.still,
+            scale,
+            strength,
+            target,
+            span: window,
+        };
+        let offset = window.map_or(0.0, |(from, _)| from);
+        let started = Started {
+            job: self.jobs.mint(),
+            path: span.project.clone(),
+            output: String::new(),
+        };
+        let job = started.job.clone();
+        let clip_id = clip_id.to_owned();
+        let events = Arc::clone(&self.events);
+        let enhancers = Arc::clone(&self.enhancers);
+        self.background(
+            started,
+            "enhance",
+            move || {
+                let mut last = (false, -1.0f32);
+                let mut progress = |step: concat_host::enhance::Progress| {
+                    let now = match step {
+                        concat_host::enhance::Progress::Fetching { received, total } => {
+                            (true, received as f32 / total.max(1) as f32)
+                        }
+                        concat_host::enhance::Progress::Analysing(fraction) => (false, fraction),
+                    };
+                    if now.0 != last.0 || now.1 - last.1 >= 0.01 {
+                        last = now;
+                        events(Event::EnhanceProgress {
+                            job: job.clone(),
+                            path: span.project.clone(),
+                            clip_id: clip_id.clone(),
+                            fetching: now.0,
+                            fraction: now.1,
+                        });
+                    }
+                };
+                match enhancers.enhance(&request, &mut progress) {
+                    Ok(file) => Event::EnhanceDone {
+                        job,
+                        path: span.project.clone(),
+                        clip_id,
+                        file: file.to_string_lossy().into_owned(),
+                        offset,
+                        source_start: span.start,
+                        covered: span.covered,
+                    },
+                    Err(halt) => Event::EnhanceFailed {
+                        job,
+                        path: span.project.clone(),
+                        error: halt_error(halt, "The enhancement was cancelled"),
+                    },
+                }
+            },
+            |job, path, error| Event::EnhanceFailed { job, path, error },
+        )
+    }
+
+    /// [`Request::ClipsUseEnhanced`].
+    fn use_enhanced(
+        &mut self,
+        path: &str,
+        clip_id: &str,
+        file: &str,
+        offset: f64,
+        source_start: f64,
+        covered: f64,
+    ) -> Result<EditorView, ApiError> {
+        let (clip_item, mut item) = {
+            let session = self.session(path)?;
+            let clip = facts(&session.document(), clip_id)?;
+            if (clip.source_start - source_start).abs() > 1e-6
+                || (clip.duration * clip.speed - covered).abs() > 1e-6
+            {
+                return Err(ApiError::invalid(format!(
+                    "clip {clip_id} changed while it was being enhanced: enhance it again"
+                )));
+            }
+            let mut item = media::probe(file).map_err(ApiError::failed)?.to_new_media();
+            if let Some(original) = &clip.media {
+                item.name = format!("{} (enhanced)", original.name);
+            }
+            (clip.id, item)
+        };
+        item.origin = Some(dm::MediaOrigin::Processed);
+        self.apply_doc(
+            path,
+            DocCommand::ReplaceClipMedia {
+                item: clip_item,
+                file: item,
+                enhanced: true,
+                copy_start: concat_doc::TickDur::from_display_seconds(offset.max(0.0))
+                    .unwrap_or(concat_doc::TickDur::ZERO),
+                source_start: None,
+            },
+        )
+    }
+
+    /// [`Request::ClipsSetEnhanced`].
+    fn set_enhanced(&mut self, path: &str, clip_id: &str, on: bool) -> Result<EditorView, ApiError> {
+        let item = {
+            let session = self.session(path)?;
+            facts(&session.document(), clip_id)?.id
+        };
+        self.apply_doc(path, DocCommand::SetClipEnhanced { item, on })
+    }
+
+    /// [`Request::EnhanceCancel`].
+    fn cancel_enhance(&mut self, job: &str) -> Result<(), ApiError> {
+        self.jobs.reap(&self.book);
+        if !self.jobs.running.iter().any(|(name, _)| name == job) {
+            return Err(ApiError::new(
+                ErrorCode::NotFound,
+                format!("no job {job} is running"),
+            ));
+        }
+        self.enhancers.cancel();
+        Ok(())
+    }
+
+    /// [`Request::ClipsSmooth`].
+    fn smooth(&mut self, path: &str, clip_id: &str, factor: Option<u32>) -> Result<Started, ApiError> {
+        if self.smoothers.is_busy() {
+            return Err(ApiError::failed("a smoothing run is already going"));
+        }
+        let span = self.span_of(path, clip_id, true)?;
+        if span.still {
+            return Err(ApiError::invalid(format!("clip {clip_id} is an image: nothing to smooth")));
+        }
+        let factor = factor.unwrap_or(2).clamp(2, 4);
+        let target = concat_host::smooth::target_for(
+            Path::new(&span.project),
+            &span.media_path,
+            span.start,
+            span.covered,
+            factor,
+        )
+        .ok_or_else(|| ApiError::failed(format!("could not read {}", span.media_path)))?;
+        let request = concat_host::smooth::SmoothRequest {
+            media_path: span.media_path.clone(),
+            start: span.start,
+            duration: span.covered,
+            factor,
+            target,
+        };
+        let started = Started {
+            job: self.jobs.mint(),
+            path: span.project.clone(),
+            output: String::new(),
+        };
+        let job = started.job.clone();
+        let clip_id = clip_id.to_owned();
+        let events = Arc::clone(&self.events);
+        let smoothers = Arc::clone(&self.smoothers);
+        self.background(
+            started,
+            "smooth",
+            move || {
+                let mut last = -1.0f32;
+                let mut progress = |fraction: f32| {
+                    if fraction - last >= 0.01 {
+                        last = fraction;
+                        events(Event::SmoothProgress {
+                            job: job.clone(),
+                            path: span.project.clone(),
+                            clip_id: clip_id.clone(),
+                            fraction,
+                        });
+                    }
+                };
+                match smoothers.smooth(&request, &mut progress) {
+                    Ok(file) => Event::SmoothDone {
+                        job,
+                        path: span.project.clone(),
+                        clip_id,
+                        file: file.to_string_lossy().into_owned(),
+                        source_start: span.start,
+                        covered: span.covered,
+                    },
+                    Err(halt) => Event::SmoothFailed {
+                        job,
+                        path: span.project.clone(),
+                        error: halt_error(halt, "The smoothing was cancelled"),
+                    },
+                }
+            },
+            |job, path, error| Event::SmoothFailed { job, path, error },
+        )
+    }
+
+    /// [`Request::ClipsUseSmoothed`].
+    fn use_smoothed(
+        &mut self,
+        path: &str,
+        clip_id: &str,
+        file: &str,
+        source_start: f64,
+        covered: f64,
+    ) -> Result<EditorView, ApiError> {
+        let (clip_item, mut item) = {
+            let session = self.session(path)?;
+            let clip = facts(&session.document(), clip_id)?;
+            if (clip.source_start - source_start).abs() > 1e-6
+                || (clip.duration * clip.speed - covered).abs() > 1e-6
+            {
+                return Err(ApiError::invalid(format!(
+                    "clip {clip_id} changed while it was being smoothed: smooth it again"
+                )));
+            }
+            let mut item = media::probe(file).map_err(ApiError::failed)?.to_new_media();
+            if let Some(original) = &clip.media {
+                item.name = format!("{} (smooth)", original.name);
+            }
+            (clip.id, item)
+        };
+        item.origin = Some(dm::MediaOrigin::Processed);
+        self.apply_doc(
+            path,
+            DocCommand::ReplaceClipMedia {
+                item: clip_item,
+                file: item,
+                enhanced: false,
+                copy_start: concat_doc::TickDur::ZERO,
+                source_start: Some(concat_doc::Tick::ZERO),
+            },
+        )
+    }
+
+    /// [`Request::SmoothCancel`].
+    fn cancel_smooth(&mut self, job: &str) -> Result<(), ApiError> {
+        self.jobs.reap(&self.book);
+        if !self.jobs.running.iter().any(|(name, _)| name == job) {
+            return Err(ApiError::new(
+                ErrorCode::NotFound,
+                format!("no job {job} is running"),
+            ));
+        }
+        self.smoothers.cancel();
+        Ok(())
+    }
+
+    /// [`Request::BeatsListen`].
+    fn listen(&mut self, path: &str, clip_id: &str) -> Result<Started, ApiError> {
+        let session = self.session(path)?;
+        let clip = facts(&session.document(), clip_id)?;
+        let media = clip.media.as_ref().ok_or_else(|| {
+            ApiError::invalid(format!("clip {clip_id} has no file to listen to"))
+        })?;
+        if !media.has_sound {
+            return Err(ApiError::invalid(format!("clip {clip_id} has no sound")));
+        }
+        let (file, project) = (media.path.clone(), session.path().to_owned());
+        let started = Started {
+            job: self.jobs.mint(),
+            path: project.clone(),
+            output: String::new(),
+        };
+        let job = started.job.clone();
+        let clip_id = clip_id.to_owned();
+        let events = Arc::clone(&self.events);
+        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = Arc::clone(&cancel);
+        self.background_with_flag(
+            started,
+            "listen",
+            flag,
+            move || {
+                let mut last = -1.0f32;
+                let mut progress = |fraction: f32| {
+                    if fraction - last >= 0.01 {
+                        last = fraction;
+                        events(Event::BeatsProgress {
+                            job: job.clone(),
+                            path: project.clone(),
+                            clip_id: clip_id.clone(),
+                            fraction,
+                        });
+                    }
+                };
+                match concat_speech::beats::analyse_file(Path::new(&file), None, &cancel, &mut progress)
+                {
+                    Ok(beats) => Event::BeatsDone {
+                        job,
+                        path: project.clone(),
+                        clip_id,
+                        beats: beats.beats.iter().map(|beat| beat.time).collect(),
+                        tempo: beats.tempo,
+                    },
+                    Err(halt) => Event::BeatsFailed {
+                        job,
+                        path: project.clone(),
+                        clip_id,
+                        error: halt_error(halt, "The listen was cancelled"),
+                    },
+                }
+            },
+            |job, path, error| Event::BeatsFailed {
+                job,
+                path,
+                clip_id: String::new(),
+                error,
+            },
+        )
+    }
+
+    /// [`Request::BeatsCancel`].
+    fn cancel_listen(&mut self, job: &str) -> Result<(), ApiError> {
+        self.jobs.reap(&self.book);
+        if self.book.cancel(job) {
+            Ok(())
+        } else {
+            Err(ApiError::new(
+                ErrorCode::NotFound,
+                format!("no job {job} is running"),
+            ))
+        }
+    }
+
+    /// [`Request::MediaExtractAudio`].
+    fn extract_audio(&mut self, path: &str, clip_id: &str) -> Result<Started, ApiError> {
+        let session = self.session(path)?;
+        let clip = facts(&session.document(), clip_id)?;
+        let media = clip.media.as_ref().ok_or_else(|| {
+            ApiError::invalid(format!("clip {clip_id} has no file"))
+        })?;
+        if !media.has_sound {
+            return Err(ApiError::invalid(format!("clip {clip_id} has no sound to take out")));
+        }
+        let length = media.length.map_or(f64::MAX, |l| l.dur().display_seconds());
+        let target = concat_host::reverse::target_for(
+            Path::new(session.path()),
+            &media.path,
+            0.0,
+            length.min(1.0e9),
+            true,
+        )
+        .ok_or_else(|| ApiError::failed(format!("could not read {}", media.path)))?
+        .with_file_name(format!(
+            "audio-{}.m4a",
+            Path::new(&media.path).file_stem().map_or("track".to_owned(), |s| s.to_string_lossy().into_owned())
+        ));
+        let source = media.path.clone();
+        let project = session.path().to_owned();
+        let started = Started {
+            job: self.jobs.mint(),
+            path: project.clone(),
+            output: String::new(),
+        };
+        let job = started.job.clone();
+        let clip_id = clip_id.to_owned();
+        self.background(
+            started,
+            "extract audio",
+            move || match extract_sound(&source, length, &target) {
+                Ok(duration) => Event::AudioExtracted {
+                    job,
+                    path: project,
+                    clip_id,
+                    file: target.to_string_lossy().into_owned(),
+                    duration,
+                },
+                Err(error) => Event::AudioExtractFailed {
+                    job,
+                    path: project,
+                    error: ApiError::failed(error),
+                },
+            },
+            |job, path, error| Event::AudioExtractFailed { job, path, error },
+        )
+    }
+
     /// The open project at `path`, read-only: for an embedder that shows it
     /// as well as editing it through requests - the phone app's preview,
     /// which draws and plays the edit this API holds, so the two never open
@@ -2069,6 +2633,88 @@ fn died(
 }
 
 /// A job's halt as the error its failed event carries.
+/// The picture models `models.list` names: id, label, one line.
+const VISION_MODELS: [(&str, &str, &str); 5] = [
+    ("person", "Remove background: people (RVM)", "Cuts people out from any background, frame by frame."),
+    ("object", "Remove background: objects (IS-Net)", "Cuts the main object out from the background."),
+    ("brush-encoder", "Smart brush encoder (SlimSAM)", "Reads a frame once so the brush can pick from it."),
+    ("brush-decoder", "Smart brush decoder (SlimSAM)", "Turns brush strokes into a cut."),
+    ("enhance", "Real-ESRGAN ×4", "Enlarges and restores the picture through the network."),
+];
+
+fn vision_id(id: &str) -> concat_vision::ModelId {
+    match id {
+        "object" => concat_vision::ModelId::Object,
+        "brush-encoder" => concat_vision::ModelId::BrushEncoder,
+        "brush-decoder" => concat_vision::ModelId::BrushDecoder,
+        "enhance" => concat_vision::ModelId::Enhance,
+        _ => concat_vision::ModelId::Person,
+    }
+}
+
+fn vision_file(id: &str) -> &'static str {
+    match id {
+        "object" => "isnet-general-use.onnx",
+        "brush-encoder" => "slimsam-77-encoder.onnx",
+        "brush-decoder" => "slimsam-77-decoder.onnx",
+        "enhance" => "realesr-general-x4v3.onnx",
+        _ => "rvm-mobilenetv3.onnx",
+    }
+}
+
+/// The span a clip shows of its file, for the jobs that write copies.
+struct Span {
+    project: String,
+    media_path: String,
+    #[allow(dead_code)]
+    media_name: String,
+    has_sound: bool,
+    start: f64,
+    covered: f64,
+    length: f64,
+    still: bool,
+}
+
+/// The whole sound of `source`, as an audio file at `target`; its length.
+fn extract_sound(source: &str, length: f64, target: &Path) -> Result<f64, String> {
+    if target.is_file() {
+        return Ok(concat_host::media::probe(&target.to_string_lossy())
+            .ok()
+            .and_then(|summary| summary.duration)
+            .unwrap_or(0.0));
+    }
+    let info = concat_host::media::probe(source).map_err(|error| error.to_string())?;
+    let seconds = info
+        .duration
+        .or_else(|| (length.is_finite()).then_some(length))
+        .unwrap_or(0.0);
+    if seconds <= 0.0 {
+        return Err("the file's sound is too short to take out".to_owned());
+    }
+    if let Some(folder) = target.parent() {
+        std::fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
+    }
+    let partial = target.with_extension("part.m4a");
+    let clip = concat_media::audio::AudioClip {
+        path: PathBuf::from(source),
+        stream: None,
+        start: 0.0,
+        duration: seconds,
+        source_start: 0.0,
+        speed: 1.0,
+        tempo: Vec::new(),
+        preserve_pitch: true,
+        volume: 1.0,
+        volume_curve: concat_core::animate::Track::new(Vec::new()),
+        fade_in: 0.0,
+        fade_out: 0.0,
+        filter_chain: String::new(),
+    };
+    concat_media::audio::mix_to_file(&[clip], seconds, &partial).map_err(|error| error.to_string())?;
+    std::fs::rename(&partial, target).map_err(|error| format!("{}: {error}", target.display()))?;
+    Ok(seconds)
+}
+
 fn halt_error(halt: Halt, cancelled: &str) -> ApiError {
     match halt {
         Halt::Cancelled => ApiError::new(ErrorCode::Cancelled, cancelled),

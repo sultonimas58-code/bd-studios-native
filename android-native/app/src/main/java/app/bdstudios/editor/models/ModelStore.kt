@@ -76,7 +76,11 @@ class ModelStore(private val context: Context, private val api: ConcatApi, priva
     }
 
     /** "transcriber" for a captions model, "speech" for a reading one. */
-    fun kindOf(model: ModelInfo): String = if (_state.value.info.transcribers.any { it.id == model.id }) "transcriber" else "speech"
+    fun kindOf(model: ModelInfo): String = when {
+        _state.value.info.transcribers.any { it.id == model.id } -> "transcriber"
+        _state.value.info.vision.any { it.id == model.id } -> "vision"
+        else -> "speech"
+    }
 
     fun download(model: ModelInfo) {
         if (model.id in _state.value.downloads) return

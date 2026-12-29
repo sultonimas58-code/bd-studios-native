@@ -289,7 +289,7 @@ fun ProjectsScreen(
         item(span = { GridItemSpan(maxLineSpan) }) { NewProjectCard { creating = "" } }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Row(Modifier.padding(top = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
-                Text("Riwayat", style = ConcatType.title.copy(fontSize = 20.sp), color = ConcatColors.fg)
+                Text(stringResource(R.string.bd_history), style = ConcatType.title.copy(fontSize = 20.sp), color = ConcatColors.fg)
                 if (ui.projects.isNotEmpty()) {
                     Text("  ${ui.projects.size}", style = ConcatType.label, color = ConcatColors.fgDim)
                 }
@@ -383,15 +383,15 @@ private fun BdHeader(onSettings: () -> Unit) {
                 .padding(3.dp),
         ) {
             androidx.compose.foundation.Image(
-                androidx.compose.ui.res.painterResource(R.drawable.bd_logo), contentDescription = "BD Studios",
+                androidx.compose.ui.res.painterResource(R.drawable.bd_logo), contentDescription = null,
                 modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)),
             )
         }
         Spacer(Modifier.width(Spacing.md))
         Column {
-            Text("BD STUDIOS", style = ConcatType.display.copy(fontSize = 23.sp, letterSpacing = 0.5.sp), color = ConcatColors.fg)
+            Text(stringResource(R.string.bd_brandNameShort), style = ConcatType.display.copy(fontSize = 23.sp, letterSpacing = 0.5.sp), color = ConcatColors.fg)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("APPS", style = ConcatType.badge.copy(fontSize = 12.sp, letterSpacing = 1.sp), color = ConcatColors.fg)
+                Text(stringResource(R.string.bd_apps), style = ConcatType.badge.copy(fontSize = 12.sp, letterSpacing = 1.sp), color = ConcatColors.fg)
                 Spacer(Modifier.width(Spacing.sm))
                 Text(
                     "v${BuildConfig.VERSION_NAME}",
@@ -574,7 +574,7 @@ private fun NewProjectDialog(onDismiss: () -> Unit, onCreate: (String, Aspect) -
                         ChoiceChip(option.label, selected = aspect == option, onClick = { aspect = option })
                     }
                 }
-                Text("30 fps", style = ConcatType.caption, color = ConcatColors.fgDim)
+                Text(stringResource(R.string.bd_fps30), style = ConcatType.caption, color = ConcatColors.fgDim)
             }
         },
         confirmButton = { TextButton(onClick = { onCreate(name.ifBlank { untitled }, aspect) }) { Text(stringResource(R.string.start_create)) } },

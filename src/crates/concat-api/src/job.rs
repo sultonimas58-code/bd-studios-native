@@ -106,7 +106,11 @@ impl Book {
             | Event::CaptionsFailed { error, .. }
             | Event::ModelsFailed { error, .. }
             | Event::SpeechFailed { error, .. }
-            | Event::ReverseFailed { error, .. } => {
+            | Event::ReverseFailed { error, .. }
+            | Event::EnhanceFailed { error, .. }
+            | Event::SmoothFailed { error, .. }
+            | Event::BeatsFailed { error, .. }
+            | Event::AudioExtractFailed { error, .. } => {
                 status.state = if error.code == ErrorCode::Cancelled {
                     JobState::Cancelled
                 } else {
@@ -124,10 +128,30 @@ impl Book {
                 status.state = JobState::Done;
                 status.fraction = 1.0;
             }
-            Event::SpeechDone { file, .. } | Event::ReverseDone { file, .. } => {
+            Event::SpeechDone { file, .. }
+            | Event::ReverseDone { file, .. }
+            | Event::EnhanceDone { file, .. }
+            | Event::SmoothDone { file, .. }
+            | Event::AudioExtracted { file, .. } => {
                 status.state = JobState::Done;
                 status.output = file.clone();
                 status.fraction = 1.0;
+            }
+            Event::BeatsDone { .. } => {
+                status.state = JobState::Done;
+                status.fraction = 1.0;
+            }
+            Event::EnhanceProgress { fetching, fraction, .. } => {
+                status.stage = Some(if *fetching { "download" } else { "enhancing" }.to_owned());
+                status.fraction = f64::from(*fraction).clamp(0.0, 1.0);
+            }
+            Event::SmoothProgress { fraction, .. } => {
+                status.stage = Some("smoothing".to_owned());
+                status.fraction = f64::from(*fraction).clamp(0.0, 1.0);
+            }
+            Event::BeatsProgress { fraction, .. } => {
+                status.stage = Some("listening".to_owned());
+                status.fraction = f64::from(*fraction).clamp(0.0, 1.0);
             }
             Event::SpeechProgress {
                 stage, fraction, ..
@@ -199,6 +223,17 @@ impl Book {
             flag.store(true, Ordering::Relaxed);
         }
         inner.running.len()
+    }
+
+    /// Raises one running job's stop flag. False for a job not running.
+    pub(crate) fn cancel(&self, job: &str) -> bool {
+        match self.inner().running.get(job) {
+            Some(flag) => {
+                flag.store(true, Ordering::Relaxed);
+                true
+            }
+            None => false,
+        }
     }
 }
 

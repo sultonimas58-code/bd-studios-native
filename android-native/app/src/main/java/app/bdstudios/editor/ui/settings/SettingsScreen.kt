@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -106,29 +107,19 @@ object BdAbout {
     const val CREATOR_FULL = "Muhammad Zakaria Sultoni"
     const val STUDIO = "BD Studios Blitar"
     const val YEAR = "2026"
-    const val ABOUT_TEXT =
-        "BD Studios Apps adalah editor video karya Bang D'Jack (Muhammad Zakaria Sultoni) dari BD Studios Blitar. " +
-            "Potong klip, atur warna, tambahkan teks dan overlay, pilih ukuran keluaran, lalu ekspor video " +
-            "langsung di perangkat Anda. Tanpa login, tanpa token."
-    const val AI_TEXT =
-        "Alat AI opsional (subtitle Whisper, bacakan teks, hapus latar MODNet, kejernihan Real-ESRGAN, " +
-            "deteksi YOLO / pose / wajah) berjalan lokal dengan model bawaan. Proses AI bisa jauh lebih lama " +
-            "dan bergantung pada dukungan perangkat."
-    const val CONTACT_TEXT = "Ada saran atau masukan untuk BD Studios Apps? Hubungi kami melalui Instagram."
 }
 
-/** One local BD AI feature, with the engine capability that runs it, if any. */
-private data class BdAi(val name: String, val note: String, val caps: List<String>)
+/** One local BD AI feature: where in the editor it is used. */
+private data class BdAi(@param:StringRes val name: Int, @param:StringRes val note: Int, @param:StringRes val where: Int)
 
 private val BD_AI = listOf(
-    BdAi("Subtitle AI", "Ubah suara menjadi teks otomatis (Whisper).", listOf("caption")),
-    BdAi("Bacakan Teks", "Suara AI untuk teks dan subtitle.", listOf("speech")),
-    BdAi("Hapus Latar", "MODNet: potong subjek dari latar belakang.", listOf("modnet")),
-    BdAi("Real-ESRGAN", "Pertajam dan perbesar video hingga ×2.", listOf("enhance")),
-    BdAi("RIFE", "Interpolasi frame gerak lambat mulus.", listOf("rife")),
-    BdAi("YOLO", "Deteksi objek untuk tracking.", listOf("yolo")),
-    BdAi("YOLO Pose", "Deteksi gerakan tubuh.", listOf("pose")),
-    BdAi("Face Tracking", "Ikuti wajah untuk overlay.", listOf("face")),
+    BdAi(R.string.bd_aiCaptions, R.string.bd_aiCaptionsNote, R.string.bd_captions),
+    BdAi(R.string.bd_aiSpeech, R.string.bd_aiSpeechNote, R.string.bd_dubbing),
+    BdAi(R.string.bd_cutout, R.string.bd_aiCutoutNote, R.string.bd_cutout),
+    BdAi(R.string.bd_enhance, R.string.bd_aiEnhanceNote, R.string.common_export),
+    BdAi(R.string.bd_aiBrush, R.string.bd_aiBrushNote, R.string.mask_title),
+    BdAi(R.string.bd_smooth, R.string.bd_aiSmoothNote, R.string.bd_speed),
+    BdAi(R.string.bd_beats, R.string.bd_aiBeatsNote, R.string.bd_music),
 )
 
 @Composable
@@ -149,16 +140,16 @@ fun SettingsScreen(onBack: () -> Unit, model: SettingsViewModel = viewModel()) {
             item { BdSection(stringResource(R.string.common_settings)) { AppearanceCard(); Spacer(Modifier.height(Spacing.sm)); LanguagePicker() } }
             item { BdSection(stringResource(R.string.settings_about)) { AboutCard(version, fake = model.fake) } }
             item {
-                BdSection("AI dan pemrosesan") {
+                BdSection(stringResource(R.string.bd_setAI)) {
                     AiCard(
-                        models.info.transcribers, models.info.speech, models.downloads, models.loaded,
+                        models.info.transcribers, models.info.speech, models.info.vision, models.downloads, models.loaded,
                         onCheck = { model.models.refresh() },
                         onDownload = { model.models.download(it) },
                         onDelete = { deleting = it },
                     )
                 }
             }
-            item { BdSection("Hubungi Kami") { ContactCard() } }
+            item { BdSection(stringResource(R.string.bd_setContact)) { ContactCard() } }
             item { BdFooter() }
             item { Spacer(Modifier.height(Spacing.xl)) }
         }
@@ -253,7 +244,7 @@ private fun Segment(light: Boolean) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ConcatColors.well).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        listOf(false to "Gelap", true to "Terang").forEach { (isLight, label) ->
+        listOf(false to stringResource(R.string.bd_dark), true to stringResource(R.string.bd_light)).forEach { (isLight, label) ->
             val on = isLight == light
             Row(
                 Modifier.weight(1f).clip(RoundedCornerShape(11.dp))
@@ -289,13 +280,13 @@ private fun BrandCard(version: VersionInfo?, fake: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(ConcatColors.launchRaised).padding(3.dp)) {
-            Image(painterResource(R.drawable.bd_logo), contentDescription = "BD Studios", modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)))
+            Image(painterResource(R.drawable.bd_logo), contentDescription = null, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)))
         }
         Spacer(Modifier.width(Spacing.md))
         Column(Modifier.weight(1f)) {
-            Text("BD STUDIO APP", style = ConcatType.title.copy(fontSize = 17.sp, letterSpacing = 0.6.sp), color = ConcatColors.fg)
+            Text(stringResource(R.string.bd_brandName), style = ConcatType.title.copy(fontSize = 17.sp, letterSpacing = 0.6.sp), color = ConcatColors.fg)
             Text(
-                "v${BuildConfig.VERSION_NAME} · " + (version?.concat?.let { "Mesin $it" } ?: "Mesin") + if (fake) " · uji" else "",
+                "v${BuildConfig.VERSION_NAME} · " + stringResource(R.string.bd_engineShort, version?.concat ?: "?") + if (fake) stringResource(R.string.bd_test) else "",
                 style = ConcatType.caption.copy(fontSize = 12.sp), color = ConcatColors.fgMuted,
             )
         }
@@ -310,7 +301,7 @@ private fun BrandCard(version: VersionInfo?, fake: Boolean) {
 @Composable
 private fun AppearanceCard() {
     BdCard {
-        BdRow(ConcatIcons.Eye, "Tampilan", "Gelap atau terang, seperti BD Apps.") {}
+        BdRow(ConcatIcons.Eye, stringResource(R.string.bd_setAppearance), stringResource(R.string.bd_setAppearanceNote)) {}
         Segment(BdTheme.light)
     }
 }
@@ -329,7 +320,7 @@ private fun LanguagePicker() {
     BdCard {
         Box {
             BdRow(
-                ConcatIcons.Rows, "Bahasa", "Bahasa tampilan BD Studios Apps.", onClick = { open = true },
+                ConcatIcons.Rows, stringResource(R.string.bd_setLanguage), stringResource(R.string.bd_setLanguageNote), onClick = { open = true },
             ) { Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(shown, style = ConcatType.label, color = ConcatColors.accent)
                 ConcatIcon(ConcatIcons.ChevronDown, size = 18.dp, tint = ConcatColors.fgMuted)
@@ -354,19 +345,20 @@ private fun AboutCard(version: VersionInfo?, fake: Boolean) {
     val context = LocalContext.current
     var copied by remember { mutableStateOf(false) }
     BdCard {
-        BdRow(ConcatIcons.Info, "Tentang Aplikasi", "Pencipta dan versi aplikasi.")
-        Text(BdAbout.ABOUT_TEXT, style = ConcatType.body.copy(fontSize = 13.sp), color = ConcatColors.fgMuted)
+        BdRow(ConcatIcons.Info, stringResource(R.string.bd_setAbout), stringResource(R.string.bd_setAboutNote))
+        Text(stringResource(R.string.bd_aboutText, BdAbout.CREATOR, BdAbout.STUDIO), style = ConcatType.body.copy(fontSize = 13.sp), color = ConcatColors.fgMuted)
         Spacer(Modifier.height(4.dp))
-        BdDetail("Pencipta", BdAbout.CREATOR)
-        BdDetail("Nama lengkap", BdAbout.CREATOR_FULL)
-        BdDetail("Studio", BdAbout.STUDIO)
-        BdDetail("Versi", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-        BdDetail("Mesin", "${version?.concat ?: "?"} · API ${version?.apiVersion ?: "?"}" + if (fake) " · uji" else "")
-        BdDetail("Hak cipta", "© ${BdAbout.YEAR} ${BdAbout.STUDIO}. Hak cipta dilindungi.")
+        BdDetail(stringResource(R.string.bd_creator), BdAbout.CREATOR)
+        BdDetail(stringResource(R.string.bd_fullName), BdAbout.CREATOR_FULL)
+        BdDetail(stringResource(R.string.bd_studio), BdAbout.STUDIO)
+        BdDetail(stringResource(R.string.bd_version), "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        BdDetail(stringResource(R.string.bd_engine), "${version?.concat ?: "?"} · API ${version?.apiVersion ?: "?"}" + if (fake) stringResource(R.string.bd_test) else "")
+        BdDetail(stringResource(R.string.bd_copyright), stringResource(R.string.bd_copyrightText, BdAbout.YEAR, BdAbout.STUDIO))
+        val engineLine = stringResource(R.string.bd_engineLong, version?.concat ?: "?", version?.apiVersion ?: "?") + if (fake) stringResource(R.string.bd_inMemory) else ""
         TextButton(onClick = {
             val details = listOf(
                 "BD Studios ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                "Engine ${version?.concat ?: "?"}, API ${version?.apiVersion ?: "?"}" + if (fake) ", in memory" else "",
+                engineLine,
                 "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})",
                 "ABI ${android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "?"}",
             ).joinToString("\n")
@@ -379,19 +371,19 @@ private fun AboutCard(version: VersionInfo?, fake: Boolean) {
 
 @Composable
 private fun AiCard(
-    transcribers: List<ModelInfo>, speech: List<ModelInfo>, downloads: Map<String, app.bdstudios.editor.models.ModelDownload>,
+    transcribers: List<ModelInfo>, speech: List<ModelInfo>, vision: List<ModelInfo>, downloads: Map<String, app.bdstudios.editor.models.ModelDownload>,
     loaded: Boolean, onCheck: () -> Unit, onDownload: (ModelInfo) -> Unit, onDelete: (ModelInfo) -> Unit,
 ) {
-    val ready = transcribers.count { it.downloaded } + speech.count { it.downloaded }
+    val ready = transcribers.count { it.downloaded } + speech.count { it.downloaded } + vision.count { it.downloaded }
     BdCard {
         BdRow(
-            ConcatIcons.Wand, "AI dan pemrosesan", "Semua berjalan lokal di perangkat Anda.", tint = ConcatColors.accent,
+            ConcatIcons.Wand, stringResource(R.string.bd_setAI), stringResource(R.string.bd_setAINote), tint = ConcatColors.accent,
         ) {
-            TextButton(onClick = onCheck) { Text("Cek lokal") }
+            TextButton(onClick = onCheck) { Text(stringResource(R.string.bd_checkLocal)) }
         }
-        Text(BdAbout.AI_TEXT, style = ConcatType.body.copy(fontSize = 13.sp), color = ConcatColors.fgMuted)
+        Text(stringResource(R.string.bd_aiText), style = ConcatType.body.copy(fontSize = 13.sp), color = ConcatColors.fgMuted)
         Spacer(Modifier.height(4.dp))
-        Text("BD AI", style = ConcatType.badge.copy(letterSpacing = 1.sp), color = ConcatColors.fgMuted)
+        Text(stringResource(R.string.bd_aiWhere), style = ConcatType.badge.copy(letterSpacing = 1.sp), color = ConcatColors.fgMuted)
         BD_AI.forEach { ai -> BdAiRow(ai) }
         Spacer(Modifier.height(4.dp))
         Text(stringResource(R.string.phoneSettings_captionsModels), style = ConcatType.badge.copy(letterSpacing = 1.sp), color = ConcatColors.fgMuted)
@@ -403,15 +395,19 @@ private fun AiCard(
         speech.forEach { info ->
             ModelRow(info, downloads[info.id]?.fraction, onDownload = { onDownload(info) }, onDelete = { onDelete(info) })
         }
-        if (loaded) Text("$ready model siap di perangkat.", style = ConcatType.caption, color = ConcatColors.fgMuted)
+        Text(stringResource(R.string.bd_visionModels), style = ConcatType.badge.copy(letterSpacing = 1.sp), color = ConcatColors.fgMuted)
+        vision.forEach { info ->
+            ModelRow(info, downloads[info.id]?.fraction, onDownload = { onDownload(info) }, onDelete = { onDelete(info) })
+        }
+        if (loaded) Text(stringResource(R.string.bd_modelsReady, ready), style = ConcatType.caption, color = ConcatColors.fgMuted)
     }
 }
 
 @Composable
 private fun BdAiRow(ai: BdAi) {
-    BdRow(ConcatIcons.Sparkle, ai.name, ai.note, tint = ConcatColors.accent) {
+    BdRow(ConcatIcons.Sparkle, stringResource(ai.name), stringResource(ai.note), tint = ConcatColors.accent) {
         Text(
-            "Lokal",
+            stringResource(ai.where),
             style = ConcatType.badge, color = ConcatColors.fgMuted,
             modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, ConcatColors.line, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp),
         )
@@ -444,16 +440,16 @@ private fun ModelRow(info: ModelInfo, progress: Float?, onDownload: () -> Unit, 
 private fun ContactCard() {
     val context = LocalContext.current
     BdCard {
-        BdRow(ConcatIcons.ArrowUpRight, "Kontak Instagram", BdAbout.INSTAGRAM_HANDLE, tint = ConcatColors.accent,
+        BdRow(ConcatIcons.ArrowUpRight, stringResource(R.string.bd_contactInstagram), BdAbout.INSTAGRAM_HANDLE, tint = ConcatColors.accent,
             onClick = {
                 context.startActivity(
                     Intent(Intent.ACTION_VIEW, android.net.Uri.parse(BdAbout.INSTAGRAM)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 )
             },
         ) {
-            Text("Buka", style = ConcatType.label, color = ConcatColors.accent)
+            Text(stringResource(R.string.bd_open), style = ConcatType.label, color = ConcatColors.accent)
         }
-        Text(BdAbout.CONTACT_TEXT, style = ConcatType.body.copy(fontSize = 13.sp), color = ConcatColors.fgMuted)
+        Text(stringResource(R.string.bd_contactText), style = ConcatType.body.copy(fontSize = 13.sp), color = ConcatColors.fgMuted)
     }
 }
 
@@ -464,10 +460,10 @@ private fun BdFooter() {
             Image(painterResource(R.drawable.bd_logo), contentDescription = null, modifier = Modifier.fillMaxSize().clip(CircleShape))
         }
         Spacer(Modifier.height(Spacing.sm))
-        Text("BD STUDIOS APPS", style = ConcatType.badge.copy(letterSpacing = 1.4.sp), color = ConcatColors.fg)
-        Text("Dikembangkan oleh ${BdAbout.CREATOR}", style = ConcatType.caption, color = ConcatColors.fgMuted)
+        Text(stringResource(R.string.bd_brandFooter), style = ConcatType.badge.copy(letterSpacing = 1.4.sp), color = ConcatColors.fg)
+        Text(stringResource(R.string.bd_developedBy, BdAbout.CREATOR), style = ConcatType.caption, color = ConcatColors.fgMuted)
         Text("${BdAbout.CREATOR_FULL} · ${BdAbout.STUDIO}", style = ConcatType.caption, color = ConcatColors.fgMuted, textAlign = TextAlign.Center)
-        Text("© ${BdAbout.YEAR} ${BdAbout.STUDIO}. Hak cipta dilindungi.", style = ConcatType.caption, color = ConcatColors.fgDim)
+        Text(stringResource(R.string.bd_copyrightText, BdAbout.YEAR, BdAbout.STUDIO), style = ConcatType.caption, color = ConcatColors.fgDim)
     }
 }
 
