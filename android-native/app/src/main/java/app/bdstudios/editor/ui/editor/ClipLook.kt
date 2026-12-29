@@ -44,7 +44,7 @@ private fun <T> Chips(options: List<T>, selected: T, label: @Composable (T) -> S
     }
 }
 
-private fun JSONObject?.number(name: String, default: Double): Double =
+internal fun JSONObject?.number(name: String, default: Double): Double =
     this?.optDouble(name, default)?.takeIf { !it.isNaN() } ?: default
 
 /**
@@ -52,7 +52,15 @@ private fun JSONObject?.number(name: String, default: Double): Double =
  * stops short of meeting its opposite, so something is always left.
  */
 @Composable
-fun CropPanel(clip: Clip, onApply: (JSONObject) -> Unit, onClose: () -> Unit) {
+fun CropPanel(
+    clip: Clip,
+    onApply: (JSONObject) -> Unit,
+    onClose: () -> Unit,
+    /** The picture's own width over height: what the ratios cut it to. */
+    sourceAspect: Double = 16.0 / 9.0,
+    ratio: Float? = null,
+    onRatio: (Float?) -> Unit = {},
+) {
     val crop = clip.crop
     var left by remember(clip.id) { mutableFloatStateOf(crop.number("left", 0.0).toFloat()) }
     var top by remember(clip.id) { mutableFloatStateOf(crop.number("top", 0.0).toFloat()) }
@@ -70,6 +78,17 @@ fun CropPanel(clip: Clip, onApply: (JSONObject) -> Unit, onClose: () -> Unit) {
         )
     }
     fun percent(value: Float) = "${(value * 100).toInt()}%"
+    // A ratio, cut from the middle of the picture; free is the frame as it is.
+    fun cutTo(target: Float) {
+        val share = target.toDouble() / sourceAspect
+        val vertical = 1.0 - share
+        val horizontal = 1.0 - 1.0 / share
+        left = if (share <= 1.0) (vertical / 2).toFloat() else 0f
+        right = left
+        top = if (share <= 1.0) 0f else (horizontal / 2).toFloat()
+        bottom = top
+        send()
+    }
     // Each side may take what its opposite leaves, less a tenth of the picture.
     fun room(opposite: Float) = 0f..(0.9f - opposite).coerceAtLeast(0f)
     ToolPanel(
@@ -83,12 +102,33 @@ fun CropPanel(clip: Clip, onApply: (JSONObject) -> Unit, onClose: () -> Unit) {
             })
         },
     ) {
+        PanelLabel(stringResource(R.string.bd_cropRatio))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            ChoiceChip(stringResource(R.string.bd_cropFree), selected = ratio == null, onClick = {
+                onRatio(null)
+                left = 0f; top = 0f; right = 0f; bottom = 0f
+                send()
+            })
+            for ((target, label) in CROP_RATIOS) {
+                ChoiceChip(label, selected = ratio != null && kotlin.math.abs(ratio - target) < 1e-3, onClick = {
+                    onRatio(target)
+                    cutTo(target)
+                })
+            }
+        }
+        PanelLabel(stringResource(R.string.bd_cropDrag))
         ValueSlider(stringResource(R.string.common_left), left, room(right), ::percent, onChange = { left = it }, onDone = ::send)
         ValueSlider(stringResource(R.string.common_right), right, room(left), ::percent, onChange = { right = it }, onDone = ::send)
         ValueSlider(stringResource(R.string.common_top), top, room(bottom), ::percent, onChange = { top = it }, onDone = ::send)
         ValueSlider(stringResource(R.string.common_bottom), bottom, room(top), ::percent, onChange = { bottom = it }, onDone = ::send)
     }
 }
+
+/** The ratios the crop menu cuts to, width over height. */
+internal val CROP_RATIOS = listOf(
+    1f to "1:1", 4f / 5f to "4:5", 9f / 16f to "9:16", 16f / 9f to "16:9", 4f / 3f to "4:3", 3f / 4f to "3:4",
+    3f / 2f to "3:2", 2f / 3f to "2:3", 21f / 9f to "21:9", 2.39f to "2.39:1", 5f / 4f to "5:4", 1.85f to "1.85:1",
+)
 
 /** The shapes a mask is drawn from, by the document's names; null is no mask. */
 private val MASK_SHAPES = listOf(null, "linear", "mirror", "circle", "rectangle", "heart", "star")

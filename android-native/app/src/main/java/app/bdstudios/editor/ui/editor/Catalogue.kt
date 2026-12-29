@@ -114,8 +114,19 @@ fun Shelf.kinds(clip: Clip?): List<String> = when (this) {
         ClipKind.Video -> listOf("effect", "audio")
         else -> listOf("effect")
     }
-    Shelf.Filters -> listOf("filter")
+    Shelf.Filters -> listOf("filter", "effect")
     Shelf.Transitions -> listOf("transition")
+}
+
+/**
+ * Whether [pkg] belongs on this shelf. BD Studios' Effects are only the
+ * ones that move as the clip plays; every effect-kind package that is
+ * the same on every frame is a look, and lives with the Filters.
+ */
+fun Shelf.offers(pkg: PackageInfo): Boolean = when (this) {
+    Shelf.Effects -> pkg.kind != "effect" || pkg.moves
+    Shelf.Filters -> pkg.kind != "effect" || !pkg.moves
+    Shelf.Transitions -> true
 }
 
 /**
@@ -136,7 +147,7 @@ fun CatalogueSheet(shelf: Shelf, catalogue: CatalogueViewModel, editor: EditorVi
     var category by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { catalogue.load() }
 
-    val offered = state.packages.filter { it.kind in kinds }
+    val offered = state.packages.filter { it.kind in kinds && shelf.offers(it) }
     val shown = offered.filter { pkg ->
         (category == null || pkg.category == category) &&
             (query.isBlank() || listOf(pkg.name, pkg.category, pkg.description).any { it.contains(query.trim(), ignoreCase = true) })

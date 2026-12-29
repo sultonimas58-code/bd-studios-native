@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bdstudios.editor.api.AppliedEffect
 import app.bdstudios.editor.api.Clip
@@ -166,7 +168,8 @@ fun colourOf(hex: String): Color = try {
 @Composable
 fun TextPanel(
     existing: Clip?,
-    onSave: (content: String, size: Double, colour: String, weight: Double) -> Unit,
+    editor: EditorViewModel,
+    onSave: (content: String, size: Double, colour: String, weight: Double, family: String) -> Unit,
     onClose: () -> Unit,
     caption: Boolean = false,
 ) {
@@ -176,10 +179,11 @@ fun TextPanel(
     var size by remember(existing?.id) { mutableFloatStateOf((style?.optDouble("fontSize", 0.07) ?: 0.07).toFloat()) }
     var colour by remember(existing?.id) { mutableStateOf(style?.optString("color", "#ffffff") ?: "#ffffff") }
     var weight by remember(existing?.id) { mutableStateOf(style?.optDouble("fontWeight", 700.0) ?: 700.0) }
+    var family by remember(existing?.id) { mutableStateOf(style?.optString("fontFamily") ?: "") }
     val focus = remember { FocusRequester() }
     LaunchedEffect(existing?.id) { if (existing == null) focus.requestFocus() }
     fun save() {
-        if (content.isNotBlank()) onSave(content.trim(), size.toDouble(), colour, weight)
+        if (content.isNotBlank()) onSave(content.trim(), size.toDouble(), colour, weight, family)
         onClose()
     }
 
@@ -209,6 +213,7 @@ fun TextPanel(
             ChoiceChip(stringResource(R.string.phonePanels_black), selected = weight >= 800, onClick = { weight = 900.0 })
         }
         ValueSlider(stringResource(R.string.common_size), size, 0.03f..0.2f, { "${(it * 100).toInt()}" }, onChange = { size = it })
+        FontPicker(family, editor, onPick = { family = it })
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for (hex in TEXT_COLOURS) {
                 val picked = hex.equals(colour, ignoreCase = true)
@@ -245,7 +250,7 @@ fun PackagePanel(
     val kinds = shelf.kinds(clip)
     LaunchedEffect(Unit) { catalogue.load() }
     val base = rememberBaseFrame(editor)
-    val offered = state.packages.filter { it.kind in kinds }
+    val offered = state.packages.filter { it.kind in kinds && shelf.offers(it) }
     // The chain's links this shelf owns, as (field, index, link).
     val links = clip?.let { c ->
         buildList {
@@ -435,21 +440,62 @@ fun AspectPanel(view: ProjectView, onPick: (AspectChoice) -> Unit, onClose: () -
 private val BACKGROUNDS = listOf("#000000", "#ffffff", "#1e1e22", "#cbf53f", "#ff375f", "#0a84ff", "#ffd60a", "#bf5af2")
 
 @Composable
-fun BackgroundPanel(onPick: (JSONObject) -> Unit, onClose: () -> Unit) {
+fun BackgroundPanel(onPick: (JSONObject) -> Unit, onPickImage: () -> Unit, onClose: () -> Unit) {
+    var mode by remember { mutableIntStateOf(0) }
+    var blur by remember { mutableFloatStateOf(0.6f) }
     ToolPanel(stringResource(R.string.clipInspector_background), onClose = onClose, onConfirm = onClose) {
         PanelLabel(stringResource(R.string.phonePanels_backgroundNote))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(
-                Modifier.size(40.dp).clip(RoundedCornerShape(Radii.sm)).background(ConcatColors.raised)
-                    .clickable { onPick(JSONObject().put("kind", "blur").put("amount", 0.6)) },
-                contentAlignment = Alignment.Center,
-            ) { Text(stringResource(R.string.clipInspector_backgroundBlur), style = ConcatType.caption, color = ConcatColors.fg) }
-            for (hex in BACKGROUNDS) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg).clip(RoundedCornerShape(Radii.md)).background(ConcatColors.well).padding(3.dp)) {
+            listOf(R.string.bd_bgColour, R.string.bd_bgBlur, R.string.bd_bgImage).forEachIndexed { i, label ->
+                val on = mode == i
                 Box(
-                    Modifier.size(40.dp).clip(RoundedCornerShape(Radii.sm)).background(colourOf(hex))
-                        .border(1.dp, ConcatColors.lineStrong, RoundedCornerShape(Radii.sm))
-                        .clickable { onPick(JSONObject().put("kind", "color").put("color", hex)) },
+                    Modifier.weight(1f).clip(RoundedCornerShape(Radii.sm)).background(if (on) ConcatColors.accent else Color.Transparent)
+                        .clickable { mode = i }.padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ConcatIcon(listOf(ConcatIcons.Pipette, ConcatIcons.Fit, ConcatIcons.Image)[i], size = 16.dp,
+                            tint = if (on) ConcatColors.onAccent else ConcatColors.fgMuted)
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(label), style = ConcatType.label.copy(fontSize = 13.sp), color = if (on) ConcatColors.onAccent else ConcatColors.fg)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(Spacing.sm))
+        when (mode) {
+            0 -> Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.lg), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    Modifier.size(40.dp).clip(RoundedCornerShape(Radii.sm)).background(ConcatColors.raised)
+                        .clickable { onPick(JSONObject().put("kind", "none")) },
+                    contentAlignment = Alignment.Center,
+                ) { Text(stringResource(R.string.phoneCommon_none), style = ConcatType.caption, color = ConcatColors.fg) }
+                for (hex in BACKGROUNDS) {
+                    Box(
+                        Modifier.size(40.dp).clip(RoundedCornerShape(Radii.sm)).background(colourOf(hex))
+                            .border(1.dp, ConcatColors.lineStrong, RoundedCornerShape(Radii.sm))
+                            .clickable { onPick(JSONObject().put("kind", "color").put("color", hex)) },
+                    )
+                }
+            }
+            1 -> Column(Modifier.padding(horizontal = Spacing.lg)) {
+                ValueSlider(
+                    stringResource(R.string.bd_bgBlurAmount), blur, 0f..1f,
+                    { "${(it * 100).toInt()}%" },
+                    onChange = {
+                        blur = it
+                        onPick(JSONObject().put("kind", "blur").put("amount", (it * 1000).toInt() / 1000.0))
+                    },
                 )
+            }
+            else -> Column(Modifier.padding(horizontal = Spacing.lg)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    GhostButton(stringResource(R.string.bd_bgUpload), onPickImage, icon = ConcatIcons.Import, height = 40.dp)
+                    Spacer(Modifier.width(Spacing.sm))
+                    GhostButton(stringResource(R.string.phoneCommon_none), { onPick(JSONObject().put("kind", "none")) }, icon = ConcatIcons.Close, height = 40.dp)
+                }
+                Spacer(Modifier.height(Spacing.xs))
+                Text(stringResource(R.string.bd_bgImageNote), style = ConcatType.caption, color = ConcatColors.fgMuted)
             }
         }
     }

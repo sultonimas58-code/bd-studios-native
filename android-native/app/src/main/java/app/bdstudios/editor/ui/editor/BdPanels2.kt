@@ -60,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.bdstudios.editor.R
 import app.bdstudios.editor.api.Clip
 import app.bdstudios.editor.api.ClipKind
+import app.bdstudios.editor.ui.icons.ConcatIcons
 import app.bdstudios.editor.concat
 import app.bdstudios.editor.ui.components.ChoiceChip
 import app.bdstudios.editor.ui.components.GhostButton
@@ -74,7 +75,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /*
- * BD v5.0.3 panels, each one the menu of a working local feature:
+ * BD v5.0.4 panels, each one the menu of a working local feature:
  * the watermark of BD v4 (models, fonts, styles, position, transparency,
  * a logo of one's own), Remove background (RVM and IS-Net), Stabilizer,
  * Smooth motion, Beats and Dubbing. Every word is an R.string.bd_ key, so
@@ -136,6 +137,13 @@ internal fun BdWatermarkPanel(editor: EditorViewModel, onClose: () -> Unit) {
     val pickLogo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) editor.importOverlay(listOf(uri))
     }
+    val pickWmImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val image = ui.view?.clip(ui.selected)?.takeIf { it.kind == ClipKind.Image }
+        if (image != null && image.trackId != ui.view?.tracks?.getOrNull(mainTrackIndex(ui.view!!))?.id) editor.replace(uri) else editor.importOverlay(listOf(uri))
+    }
+    // A picture over the main track: a watermark image. Its place is the menu's, like a title's.
+    val image = ui.view?.let { v -> v.clip(ui.selected)?.takeIf { it.kind == ClipKind.Image && it.trackId != v.tracks.getOrNull(mainTrackIndex(v))?.id } }
     fun put(key: String, value: Any?) {
         val clip = text ?: return
         editor.restyleTitle(clip.id) { if (value == null) it.remove(key) else it.put(key, value) }
@@ -144,15 +152,46 @@ internal fun BdWatermarkPanel(editor: EditorViewModel, onClose: () -> Unit) {
     BdPanel(sp(R.string.bd_watermark), editor, onClose) {
         PanelLabel(sp(R.string.bd_wmHint))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            for (model in wmModels()) {
-                ChoiceChip(sp(model.name), selected = false, onClick = {
+            for ((index, model) in wmModels().withIndex()) {
+                ChoiceChip("WM ${index + 1}", selected = text != null && style?.optString("content") == model.content, onClick = {
                     val s = JSONObject(model.style.toString()).put("content", model.content)
                     editor.addTitle(s, 0.34, -0.42)
                 })
             }
         }
-        if (text == null) {
+        if (text == null && image != null) {
+            GhostButton(sp(R.string.bd_wmImagePick), { pickWmImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, height = 32.dp)
+            PanelLabel(sp(R.string.bd_wmImageSize))
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                for ((scale, label) in listOf(0.12 to "XS", 0.2 to "S", 0.3 to "M", 0.45 to "L", 0.7 to "XL")) {
+                    ChoiceChip(label, selected = kotlin.math.abs(image.scale - scale) < 1e-3,
+                        onClick = { editor.setClipLook(image.id, scale, image.offsetX, image.offsetY) })
+                }
+            }
+            var imageOpacity by remember(image.id) { mutableFloatStateOf(image.opacity.toFloat()) }
+            ValueSlider(sp(R.string.bd_transparency), imageOpacity, 0f..1f, { "${(it * 100).toInt()}%" }, onChange = { imageOpacity = it },
+                onDone = { editor.setClipOpacity(image.id, imageOpacity.toDouble()) })
+            PanelLabel(sp(R.string.bd_position))
+            WM_SPOTS.chunked(3).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    row.forEach { (x, y, label) ->
+                        val here = image.offsetX == x && image.offsetY == y
+                        Box(
+                            Modifier.weight(1f).aspectRatio(1.6f).clip(RoundedCornerShape(10.dp))
+                                .border(if (here) 2.dp else 1.dp, if (here) ConcatColors.accent else ConcatColors.line, RoundedCornerShape(10.dp))
+                                .background(ConcatColors.launchRaised).clickable { editor.setClipLook(image.id, image.scale, x, y) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(sp(label), style = ConcatType.caption.copy(fontSize = 11.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                color = if (here) ConcatColors.accent else ConcatColors.fg)
+                        }
+                    }
+                }
+            }
+        } else if (text == null) {
             PanelLabel(sp(R.string.bd_noWatermark))
+            GhostButton(sp(R.string.bd_wmImageUpload), { pickWmImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, icon = ConcatIcons.Import, height = 36.dp)
+            PanelLabel(sp(R.string.bd_wmImageNote))
         } else {
             OutlinedTextField(
                 value = words, onValueChange = { words = it }, singleLine = true, label = { Text(sp(R.string.bd_wmWords)) },
@@ -195,11 +234,7 @@ internal fun BdWatermarkPanel(editor: EditorViewModel, onClose: () -> Unit) {
             }
 
             PanelLabel(sp(R.string.bd_font))
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                for ((family, label) in WM_FONTS) {
-                    ChoiceChip(sp(label), selected = style?.optString("fontFamily") == family, onClick = { put("fontFamily", family) })
-                }
-            }
+            FontPicker(style?.optString("fontFamily") ?: "", editor, onPick = { family -> put("fontFamily", if (family.isEmpty()) null else family) })
 
             PanelLabel(sp(R.string.common_size))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {

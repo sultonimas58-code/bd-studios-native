@@ -122,6 +122,11 @@ pub struct Package {
     pub carried: bool,
     /// The table the manifest's `[lut]` names, read at load.
     lut: Option<Arc<Lut>>,
+    /// Whether the package moves: its shader (or chain) reads the frame's
+    /// time, so the picture changes as the clip plays - a shake, a pulse,
+    /// a flash. One that does not is a look, the same on every frame: BD
+    /// Studios' Filter menu. A manifest may say so with `moves = true`.
+    moves: bool,
 }
 
 /// Where a fixture's parameters start from.
@@ -285,6 +290,24 @@ impl Package {
         // The shader file beside the manifest, if any: a `[wgsl]` effect's
         // body, or a `[transition]`'s two-input body.
         let body = shader;
+        // Moves: as the manifest says, or whether its code reads the time.
+        let moves = manifest.effect.moves.unwrap_or_else(|| {
+            let reads_time = |text: &str| {
+                let code = text
+                    .lines()
+                    .filter(|line| !line.trim_start().starts_with("//"))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                code.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                    .any(|word| word == "time")
+            };
+            body.map(reads_time).unwrap_or(false)
+                || manifest
+                    .ffmpeg
+                    .as_ref()
+                    .map(|chain| chain.lets.iter().any(|l| reads_time(l)) || reads_time(&chain.chain))
+                    .unwrap_or(false)
+        });
         // A `[wgsl]` table without the file, or the file without the table,
         // is a package that does not know what it is.
         let shader = match (&manifest.wgsl, body) {
@@ -460,6 +483,7 @@ impl Package {
             library: false,
             carried: false,
             lut,
+            moves,
         };
         // Render at every bound now, so a type error in an expression is a
         // load failure and never a silent gap in an export.
@@ -526,6 +550,11 @@ impl Package {
     }
 
     /// Which catalogue the package belongs to.
+    /// Whether the picture changes as the clip plays: see [`Package::moves`].
+    pub fn moves(&self) -> bool {
+        self.moves
+    }
+
     pub fn kind(&self) -> Kind {
         self.manifest.effect.kind
     }

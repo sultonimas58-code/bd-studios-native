@@ -98,6 +98,9 @@ object ConcatIcons {
     val Sparkle: ImageVector by lazy { glyph("sparkle", Layer(Paint.Stroked, "M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z M20 2v4 M22 4h-4 M2 20a2 2 0 1 0 4 0a2 2 0 1 0 -4 0")) }
     val Eye: ImageVector by lazy { glyph("eye", Layer(Paint.Stroked, "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0 M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0")) }
     val EyeOff: ImageVector by lazy { glyph("eye-off", Layer(Paint.Stroked, "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49 M14.084 14.158a3 3 0 0 1-4.242-4.242 M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143 M2 2l20 20")) }
+    val Download: ImageVector by lazy { glyph("download", Layer(Paint.Stroked, "M12 3v12 M7 10l5 5l5 -5 M5 21h14")) }
+    val Refresh: ImageVector by lazy { glyph("refresh", Layer(Paint.Stroked, "M3 12a9 9 0 0 1 9 -9a9.75 9.75 0 0 1 6.74 2.74L21 8 M21 3v5h-5 M21 12a9 9 0 0 1 -9 9a9.75 9.75 0 0 1 -6.74 -2.74L3 16 M8 16H3v5")) }
+    val Key: ImageVector by lazy { glyph("key", Layer(Paint.Stroked, "M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1 -1v-1a1 1 0 0 1 1 -1h1a1 1 0 0 0 1 -1v-1a1 1 0 0 1 1 -1h.172a2 2 0 0 0 1.414 -.586l.814 -.814a6.5 6.5 0 1 0 -4 -4z"), Layer(Paint.Filled, "M16.5 7.5m-0.5 0a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0")) }
     val Lock: ImageVector by lazy { glyph("lock", Layer(Paint.Stroked, "M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-7a2 2 0 0 1 2 -2Z M7 11V7a5 5 0 0 1 10 0v4")) }
     val Unlock: ImageVector by lazy { glyph("unlock", Layer(Paint.Stroked, "M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-7a2 2 0 0 1 2 -2Z M7 11V7a5 5 0 0 1 9.9-1")) }
     val Copy: ImageVector by lazy { glyph("copy", Layer(Paint.Stroked, "M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2Z M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2")) }
@@ -141,6 +144,8 @@ object ConcatIcons {
     val Axis: ImageVector by lazy { glyph("axis", Layer(Paint.Stroked, "M7 3v18 M11 8l9 4.2-4 1.2-1.6 4z")) }
     val TrimFollow: ImageVector by lazy { glyph("trim-follow", Layer(Paint.Stroked, "M12 3v18 M9 3h6 M6 9l-3 3 3 3 M18 9l3 3-3 3 M3 12h5 M16 12h5")) }
     val Filter: ImageVector by lazy { glyph("filter", Layer(Paint.Stroked, "M16 9a7 7 0 1 1-14 0a7 7 0 1 1 14 0 M22 15a7 7 0 1 1-14 0a7 7 0 1 1 14 0")) }
+    /** The recycle mark: replace this media. */
+    val Recycle: ImageVector by lazy { glyph("recycle", Layer(Paint.Stroked, "M7 19H4.815a1.83 1.83 0 0 1-1.57-.881 1.785 1.785 0 0 1-.004-1.784L7.196 9.5"), Layer(Paint.Stroked, "M11 19h8.203a1.83 1.83 0 0 0 1.556-.89 1.784 1.784 0 0 0 0-1.775l-1.226-2.12"), Layer(Paint.Stroked, "M14 16l-3 3 3 3"), Layer(Paint.Stroked, "M8.293 13.596 7.196 9.5 3.1 10.598"), Layer(Paint.Stroked, "M9.344 5.811l1.093-1.892A1.83 1.83 0 0 1 11.985 3a1.784 1.784 0 0 1 1.546.888l3.943 6.843"), Layer(Paint.Stroked, "M13.378 9.633l4.096 1.098 1.097-4.096")) }
     val Clock: ImageVector by lazy { glyph("clock", Layer(Paint.Stroked, "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0 M12 6v6l4 2")) }
     val Tag: ImageVector by lazy { glyph("tag", Layer(Paint.Stroked, "M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z M7.5 7.5h.01")) }
     val Waveform: ImageVector by lazy { glyph("waveform", Layer(Paint.Stroked, "M2 10v3 M6 6v11 M10 3v18 M14 8v7 M18 5v13 M22 10v3")) }

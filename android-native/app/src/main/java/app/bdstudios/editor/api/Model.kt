@@ -390,6 +390,8 @@ data class PackageInfo(
     val kind: String,
     val category: String,
     val description: String,
+    /** The picture changes as the clip plays (a shake, a flash): an Effect, not a Filter. */
+    val moves: Boolean = false,
     val intensity: String?,
     val params: List<ParamInfo>,
 ) {
@@ -400,6 +402,7 @@ data class PackageInfo(
             kind = json.optString("kind"),
             category = json.optString("category").ifBlank { "Other" },
             description = json.optString("description"),
+            moves = json.optBoolean("moves", false),
             intensity = if (json.isNull("intensity")) null else json.optString("intensity").ifEmpty { null },
             params = (json.optJSONArray("params") ?: JSONArray()).objects().map(ParamInfo::from),
         )

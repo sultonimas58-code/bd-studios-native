@@ -56,6 +56,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -105,6 +106,7 @@ import app.bdstudios.editor.ui.theme.Dimens
 import app.bdstudios.editor.ui.theme.Motion
 import app.bdstudios.editor.ui.theme.Radii
 import app.bdstudios.editor.ui.theme.Spacing
+import org.json.JSONObject
 import kotlinx.coroutines.delay
 
 /** Which row of tools shows when nothing is selected. */
@@ -117,7 +119,8 @@ internal enum class Panel { Speed, Volume, Opacity, Fade, Crop, Mask, Animation,
 private val CLIP_PANELS = setOf(Panel.Speed, Panel.Volume, Panel.Opacity, Panel.Fade, Panel.Crop, Panel.Mask, Panel.Animation, Panel.TextEdit, Panel.Effects, Panel.Filters)
 
 /** One tool of the bottom toolbar. */
-private class Tool(val icon: ImageVector, val label: String, val enabled: Boolean = true, val active: Boolean = false, val onClick: () -> Unit)
+private class Tool(val icon: ImageVector, val label: String, val enabled: Boolean = true, val active: Boolean = false,
+                   val accentIcon: Boolean = false, val onClick: () -> Unit)
 
 /**
  * The editor: a top bar, the preview (at most about 42% of
@@ -208,6 +211,9 @@ fun EditorScreen(path: String, session: Int, onClosed: () -> Unit, startTool: St
     val pickExtract = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) model.importAndExtract(uri)
     }
+    val pickBackground = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) model.importBackground(uri)
+    }
     val pickReplacement = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         model.replace(uri)
     }
@@ -238,6 +244,8 @@ fun EditorScreen(path: String, session: Int, onClosed: () -> Unit, startTool: St
     }
     val coverImage = remember(ui.cover) { ui.cover?.asImageBitmap() }
     val selected = view?.clip(ui.selected)
+    /** The ratio the crop menu cuts to, 0 for free; a new clip starts free. */
+    var cropRatio by remember(selected?.id) { mutableFloatStateOf(0f) }
     val mainTrackId = view?.let { v -> v.tracks.getOrNull(mainTrackIndex(v))?.id }
 
     // A clip's panels go when the clip does.
@@ -289,6 +297,23 @@ fun EditorScreen(path: String, session: Int, onClosed: () -> Unit, startTool: St
                                 if (it != null) menu = Menu.Root
                             },
                             onCommit = { id, p -> model.setTransform(id, p.scale, p.offsetX, p.offsetY, p.rotation) },
+                            cropMode = panel == Panel.Crop && selected != null,
+                            cropRatio = cropRatio.takeIf { it > 0f },
+                            onCrop = { l, t, r, b ->
+                                val none = l <= 1e-4 && t <= 1e-4 && r <= 1e-4 && b <= 1e-4
+                                model.setLook(
+                                    R.string.clipInspector_crop,
+                                    JSONObject().put(
+                                        "crop",
+                                        if (none) JSONObject.NULL
+                                        else JSONObject().put("left", l).put("top", t).put("right", r).put("bottom", b),
+                                    ),
+                                )
+                            },
+                            lockedIds = remember(view) {
+                                val contents = wmModels().map { it.content }.toSet()
+                                view.clips.filter { it.kind == ClipKind.Text && it.text?.optString("content") in contents }.map { it.id }.toSet()
+                            },
                             onEditText = {
                                 model.pause()
                                 inlineEdit = it
@@ -358,6 +383,7 @@ fun EditorScreen(path: String, session: Int, onClosed: () -> Unit, startTool: St
                             onMove = model::move,
                             onTrim = model::trim,
                             onAddMedia = ::addMedia,
+                            onReorder = model::reorderMain,
                             onTransition = { next ->
                                 model.select(next)
                                 panel = Panel.Transitions
@@ -382,14 +408,20 @@ fun EditorScreen(path: String, session: Int, onClosed: () -> Unit, startTool: St
                                 Panel.Volume -> selected?.let { VolumePanel(it, model::setVolume, model::toggleMute, close) }
                                 Panel.Opacity -> selected?.let { OpacityPanel(it, model::setOpacity, close) }
                                 Panel.Fade -> selected?.let { FadePanel(it, model::setFades, close) }
-                                Panel.Crop -> selected?.let { CropPanel(it, { patch -> model.setLook(R.string.clipInspector_crop, patch) }, close) }
+                                Panel.Crop -> selected?.let { clip ->
+                                    val source = view.mediaOf(clip)
+                                    val aspect = if (source != null && source.width > 0 && source.height > 0) source.width.toDouble() / source.height else 16.0 / 9.0
+                                    CropPanel(clip, { patch -> model.setLook(R.string.clipInspector_crop, patch) }, close,
+                                        sourceAspect = aspect, ratio = cropRatio.takeIf { it > 0f }, onRatio = { cropRatio = it ?: 0f })
+                                }
                                 Panel.Mask -> selected?.let { MaskPanel(it, { patch -> model.setLook(R.string.mask_title, patch) }, close) }
                                 Panel.Animation -> selected?.let { AnimationPanel(it, { patch -> model.setLook(R.string.phoneClipLook_animation, patch) }, close) }
-                                Panel.TextNew -> TextPanel(null, { c, s, col, wt -> model.saveText(null, c, s, col, wt) }, close)
+                                Panel.TextNew -> TextPanel(null, model, { c, s, col, wt, fam -> model.saveText(null, c, s, col, wt, fam) }, close)
                                 Panel.TextEdit -> selected?.let { clip ->
                                     TextPanel(
                                         clip,
-                                        { c, s, col, wt -> model.saveText(clip.id, c, s, col, wt) },
+                                        model,
+                                        { c, s, col, wt, fam -> model.saveText(clip.id, c, s, col, wt, fam) },
                                         close,
                                         caption = view?.tracks?.firstOrNull { it.id == clip.trackId }?.captions != null,
                                     )
@@ -417,7 +449,11 @@ fun EditorScreen(path: String, session: Int, onClosed: () -> Unit, startTool: St
                                     catalogueShelf = Shelf.Transitions
                                 }, onClose = close)
                                 Panel.Aspect -> view?.let { v -> AspectPanel(v, { model.setAspect(it.width, it.height) }, close) }
-                                Panel.Background -> BackgroundPanel(model::setBackground, close)
+                                Panel.Background -> BackgroundPanel(
+                                    onPick = model::setBackground,
+                                    onPickImage = { pickBackground.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                    close,
+                                )
                                 Panel.Cover -> CoverPanel(
                                     ui.cover,
                                     named = view?.cover != null,
@@ -751,7 +787,7 @@ private fun Toolbar(tools: List<Tool>, key: String) {
                         Box(Modifier.width(1.dp).height(32.dp).background(ConcatColors.lineStrong))
                         Spacer(Modifier.width(Spacing.xs))
                     } else {
-                        ToolButton(tool.icon, tool.label, tool.onClick, active = tool.active, enabled = tool.enabled)
+                        ToolButton(tool.icon, tool.label, tool.onClick, active = tool.active, enabled = tool.enabled, accentIcon = tool.accentIcon)
                     }
                 }
             }
@@ -889,7 +925,7 @@ private fun toolsFor(selected: Clip?, menu: Menu, mainTrackId: String?, panel: P
                 else -> add(Tool(ConcatIcons.Reverse, stringResource(R.string.common_reverse), enabled = running == null, onClick = m::reverse))
             }
         }
-        if (picture || selected.kind == ClipKind.Audio) add(Tool(ConcatIcons.Import, stringResource(R.string.export_replace)) { a.replace(selected.kind == ClipKind.Audio) })
+        if (picture || selected.kind == ClipKind.Audio) add(Tool(ConcatIcons.Recycle, stringResource(R.string.export_replace), accentIcon = true) { a.replace(selected.kind == ClipKind.Audio) })
         // A file the template asks a person for, when this project is saved as one.
         if (picture || selected.kind == ClipKind.Audio) {
             val slot = a.view?.media?.firstOrNull { it.id == selected.mediaId }?.placeholder == true

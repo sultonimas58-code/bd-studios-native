@@ -21,4 +21,7 @@ object ConcatNative {
 
     /** The Surface's ANativeWindow with one reference acquired; 0 for none. */
     @JvmStatic external fun windowFromSurface(surface: Surface): Long
+
+    /** Whether `signature` is an Ed25519 signature of `message` by the 32-byte `publicKey` (token login). */
+    @JvmStatic external fun verifyEd25519(publicKey: ByteArray, message: ByteArray, signature: ByteArray): Boolean
 }

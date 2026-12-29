@@ -1104,7 +1104,7 @@ class EditorViewModel(application: Application, val path: String) : AndroidViewM
     }
 
     /** A new title at the playhead, or the selected one restyled when [clipId] names it. */
-    fun saveText(clipId: String?, content: String, fontSize: Double, color: String, fontWeight: Double? = null) {
+    fun saveText(clipId: String?, content: String, fontSize: Double, color: String, fontWeight: Double? = null, fontFamily: String? = null) {
         if (content.isBlank()) return
         val existing = _ui.value.view?.clip(clipId)
         val lane = existing?.let { clip -> _ui.value.view?.tracks?.firstOrNull { it.id == clip.trackId } }
@@ -1113,14 +1113,14 @@ class EditorViewModel(application: Application, val path: String) : AndroidViewM
             if (existing != null && lane != null && captions != null) {
                 // A caption: its words are its own, its look is the lane's,
                 // and the lane's look restyles every caption on it - one edit.
-                val words = Commands.updateClip(existing.id, JSONObject().put("text", Commands.textStyle(content, fontSize, color, existing.text, fontWeight)))
-                val style = Commands.textStyle("", fontSize, color, captions.optJSONObject("style"), fontWeight)
+                val words = Commands.updateClip(existing.id, JSONObject().put("text", Commands.textStyle(content, fontSize, color, existing.text, fontWeight, fontFamily)))
+                val style = Commands.textStyle("", fontSize, color, captions.optJSONObject("style"), fontWeight, fontFamily)
                 val look = JSONObject(captions.toString()).put("style", style)
                 apply(Commands.batch(listOf(words, Commands.setCaptionLook(lane.id, look))))
             } else if (existing != null) {
-                apply(Commands.updateClip(existing.id, JSONObject().put("text", Commands.textStyle(content, fontSize, color, existing.text, fontWeight))))
+                apply(Commands.updateClip(existing.id, JSONObject().put("text", Commands.textStyle(content, fontSize, color, existing.text, fontWeight, fontFamily))))
             } else {
-                val view = apply(Commands.addTextClip(_ui.value.position, Commands.textStyle(content, fontSize, color, fontWeight = fontWeight)))
+                val view = apply(Commands.addTextClip(_ui.value.position, Commands.textStyle(content, fontSize, color, fontWeight = fontWeight, fontFamily = fontFamily)))
                 view.createdId?.let { id -> _ui.update { it.copy(selected = id) } }
                 view
             }
@@ -1177,8 +1177,18 @@ class EditorViewModel(application: Application, val path: String) : AndroidViewM
                 if (id != null) ids += id
             }
             if (ids.isEmpty()) return@change view
-            val start = if (audio) _ui.value.position else view?.pictureEnd ?: 0.0
-            apply(Commands.addClipsInSequence(ids, start))
+            val before = _ui.value.view
+            val position = _ui.value.position
+            val mainTrack = before?.let { v -> v.tracks.getOrNull(mainTrackIndex(v))?.id }
+            if (audio || before == null || mainTrack == null) {
+                val start = if (audio) position else view?.pictureEnd ?: 0.0
+                return@change apply(Commands.addClipsInSequence(ids, start))
+            }
+            // On the main track at the playhead: inside a clip, in front of it - that clip and
+            // the ones after it move along.
+            val under = before.clips.firstOrNull { it.trackId == mainTrack && position > it.start + 1e-3 && position < it.end - 1e-3 }
+            val start = under?.start ?: position.coerceAtMost(before.duration)
+            apply(Commands.addClipsInSequence(ids, start, mainTrack))
         }
     }
 
@@ -1202,6 +1212,55 @@ class EditorViewModel(application: Application, val path: String) : AndroidViewM
             }
             view
         }
+    }
+
+    /** A picked picture as the background where the frame does not reach: imported, then set. */
+    fun importBackground(uri: Uri) {
+        change(t(R.string.clipInspector_background)) {
+            val file = withContext(Dispatchers.IO) { copyIn(uri) }
+            val after = api.import(path, file.absolutePath)
+            val id = after.createdId ?: after.media.firstOrNull { it.path == file.absolutePath || File(it.path).name == file.name }?.id
+                ?: return@change after
+            val view = _ui.value.view ?: after
+            apply(Commands.setTimelineBackground(view.timelineId, JSONObject().put("kind", "image").put("mediaId", id)))
+        }
+    }
+
+    /** Gives the project a font file the engine found on the phone, then runs [done]. */
+    fun useFont(family: String, file: File, done: () -> Unit = {}) {
+        viewModelScope.launch {
+            registerFont(family, file)
+            done()
+        }
+    }
+
+    private suspend fun registerFont(family: String, file: File) = edits.withLock {
+        runCatching { api.apply(path, Commands.addFont(family, file.absolutePath)) }
+            .onFailure { android.util.Log.w("BDStudios", "font $family: ${it.message}") }
+        Unit
+    }
+
+    /** Fetches a bank face, registers it, then runs [done] with it; nothing when it could not be had. */
+    fun downloadFont(context: android.content.Context, family: String, done: (String) -> Unit) {
+        viewModelScope.launch {
+            val font = FontBank.bank(family) ?: return@launch
+            val file = FontBank.download(context, font) ?: return@launch
+            registerFont(family, file)
+            done(family)
+        }
+    }
+
+    /** The main track's clips, in the order given: each starts where the one before it ends. */
+    fun reorderMain(order: List<String>) {
+        val view = _ui.value.view ?: return
+        val main = view.tracks.getOrNull(mainTrackIndex(view))?.id ?: return
+        val clips = order.mapNotNull { view.clip(it) }.filter { it.trackId == main }
+        if (clips.size < 2) return
+        var at = 0.0
+        val moves = clips.map { clip ->
+            Triple(clip.id, at, main).also { at += clip.duration }
+        }
+        change(t(R.string.bd_reorder)) { apply(Commands.moveClips(moves)) }
     }
 
     /** A picked video's sound: imported, placed at the start, then written out as an audio file. */

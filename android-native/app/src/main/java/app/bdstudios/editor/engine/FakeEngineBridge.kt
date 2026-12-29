@@ -864,6 +864,11 @@ class FakeEngineBridge(context: Context) : EngineBridge {
                 else session.project.put("cover", JSONObject(cover.toString()).apply { if (has("time")) put("time", max(0.0, getDouble("time"))) })
                 null
             }
+            "addFont" -> {
+                val fonts = session.project.optJSONArray("fonts") ?: JSONArray().also { session.project.put("fonts", it) }
+                fonts.put(JSONObject().put("family", command.getString("family")).put("path", command.getString("path")))
+                null
+            }
             "setTimelineBackground" -> {
                 timeline.put("background", command.getJSONObject("background"))
                 null

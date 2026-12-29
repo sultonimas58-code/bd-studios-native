@@ -7,7 +7,7 @@
 //! plain JNI functions on `app.bdstudios.editor.ConcatNative`, which the
 //! Kotlin side reaches after `System.loadLibrary("concat_mobile")`.
 
-use jni_sys::{JNIEnv, jclass, jlong, jobject, jstring};
+use jni_sys::{JNIEnv, jboolean, jbyteArray, jclass, jlong, jobject, jstring};
 
 /// `ConcatNative.init(context, files)`: the log - a file in the app's
 /// folder, which Settings shares, and logcat - and the JavaVM and Context
@@ -121,4 +121,51 @@ pub unsafe extern "system" fn Java_app_bdstudios_editor_ConcatNative_windowFromS
     // SAFETY: env and surface are this call's own arguments.
     let window = unsafe { ndk_sys::ANativeWindow_fromSurface(env.cast(), surface.cast()) };
     window as jlong
+}
+
+/// A Java byte array's bytes, or None for null or when the copy fails.
+///
+/// # Safety
+/// `env` is the calling thread's JNIEnv and `array` a reference from it.
+unsafe fn bytes_of(env: *mut JNIEnv, array: jbyteArray) -> Option<Vec<u8>> {
+    if array.is_null() {
+        return None;
+    }
+    // SAFETY: as the function's contract says; the bytes are copied out
+    // with GetByteArrayRegion and the array is not touched again.
+    unsafe {
+        let functions = &**env;
+        let len = functions.GetArrayLength?(env, array);
+        if !(0..=4096).contains(&len) {
+            return None;
+        }
+        let mut out = vec![0i8; len as usize];
+        functions.GetByteArrayRegion?(env, array, 0, len, out.as_mut_ptr());
+        Some(out.into_iter().map(|b| b as u8).collect())
+    }
+}
+
+/// `ConcatNative.verifyEd25519(publicKey, message, signature)`: whether the
+/// 64-byte `signature` is an Ed25519 signature of `message` by the 32-byte
+/// `publicKey`. The token login checks license tokens with this.
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn Java_app_bdstudios_editor_ConcatNative_verifyEd25519(
+    env: *mut JNIEnv,
+    _class: jclass,
+    public_key: jbyteArray,
+    message: jbyteArray,
+    signature: jbyteArray,
+) -> jboolean {
+    use ring::signature::{UnparsedPublicKey, ED25519};
+    // SAFETY: env is this call's JNIEnv and the arrays are its references.
+    let (Some(key), Some(msg), Some(sig)) = (unsafe { bytes_of(env, public_key) }, unsafe {
+        bytes_of(env, message)
+    }, unsafe { bytes_of(env, signature) })
+    else {
+        return 0;
+    };
+    if key.len() != 32 || sig.len() != 64 {
+        return 0;
+    }
+    jboolean::from(UnparsedPublicKey::new(&ED25519, &key).verify(&msg, &sig).is_ok())
 }

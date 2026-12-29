@@ -142,6 +142,7 @@ private class TimelineGlyphs(
     val volumeOff: VectorPainter,
     val filter: VectorPainter,
     val shapes: VectorPainter,
+    val check: VectorPainter,
 )
 
 /**
@@ -168,6 +169,7 @@ fun Timeline(
     onMove: (clipId: String, start: Double, target: LaneTarget) -> Unit,
     onTrim: (clipId: String, edge: String, delta: Double) -> Unit,
     onAddMedia: () -> Unit,
+    onReorder: (order: List<String>) -> Unit = {},
     onTransition: (nextClipId: String) -> Unit,
     onMuteTrack: (trackId: String, muted: Boolean) -> Unit,
     onCover: () -> Unit,
@@ -187,6 +189,7 @@ fun Timeline(
         muted = stringResource(R.string.phoneTimeline_muted),
         sound = stringResource(R.string.voice_sound),
         addMedia = stringResource(R.string.phoneTimeline_addMedia),
+        reorder = stringResource(R.string.bd_reorderHint),
     )
     val currentView by rememberUpdatedState(view)
     val currentPosition by rememberUpdatedState(position)
@@ -196,6 +199,9 @@ fun Timeline(
     val move by rememberUpdatedState(onMove)
     val trim by rememberUpdatedState(onTrim)
     val addMedia by rememberUpdatedState(onAddMedia)
+    val reorderMain by rememberUpdatedState(onReorder)
+    /** Reordering the main track: its clips' ids, in the order they will play. */
+    var reorder by remember { mutableStateOf<List<String>?>(null) }
     val transition by rememberUpdatedState(onTransition)
     val muteTrack by rememberUpdatedState(onMuteTrack)
     val openCover by rememberUpdatedState(onCover)
@@ -222,11 +228,58 @@ fun Timeline(
         volumeOff = rememberVectorPainter(ConcatIcons.VolumeOff),
         filter = rememberVectorPainter(ConcatIcons.Filter),
         shapes = rememberVectorPainter(ConcatIcons.Shapes),
+        check = rememberVectorPainter(ConcatIcons.Check),
     )
 
+    val density = androidx.compose.ui.platform.LocalDensity.current
     Canvas(
         modifier
             .fillMaxSize()
+            .pointerInput(reorder != null) {
+                val order = reorder ?: return@pointerInput
+                val pads = 8.dp.toPx()
+                val tileWidth = ((size.width - pads * 2) / order.size.coerceAtLeast(1)).coerceIn(44.dp.toPx(), 72.dp.toPx())
+                val tileTop = RULER.toPx() + 34.dp.toPx()
+                val tileHeight = min(72.dp.toPx(), size.height - tileTop - 12.dp.toPx()).coerceAtLeast(40.dp.toPx())
+                val doneSize = 40.dp.toPx()
+                val doneCentre = Offset(size.width - pads - doneSize / 2, RULER.toPx() + 16.dp.toPx())
+                fun indexAt(x: Float) = ((x - pads) / tileWidth).toInt().coerceIn(0, order.size - 1)
+                var current = order
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if ((down.position - doneCentre).getDistance() < doneSize * 0.8f) {
+                        down.consume()
+                        reorder = null
+                        return@awaitEachGesture
+                    }
+                    var grab = indexAt(down.position.x)
+                    var moved = false
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        change.consume()
+                        if ((change.position - down.position).getDistance() > 8.dp.toPx()) moved = true
+                        val to = indexAt(change.position.x)
+                        if (moved && to != grab && grab in current.indices) {
+                            val list = current.toMutableList()
+                            val item = list.removeAt(grab)
+                            list.add(to, item)
+                            current = list
+                            grab = to
+                            reorder = list
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                    }
+                    if (!moved) {
+                        // A tap on a thumbnail makes it the playhead's clip.
+                        current.getOrNull(grab)?.let { choose(it) }
+                    } else if (current != order) {
+                        reorderMain(current)
+                        reorder = null
+                    }
+                }
+            }
             .pointerInput(Unit) {
                 fun scaleNow() = if (pxPerSecond <= 0f) 64.dp.toPx() else pxPerSecond
                 val snapPx = 10.dp.toPx()
@@ -351,7 +404,7 @@ fun Timeline(
                         }
 
                         if (outcome == Outcome.Tap) {
-                            val tapped = buttonAt(view, layout, down.position, ::xOf, this)
+                            val tapped = buttonAt(view, layout, down.position, ::xOf, centre, this)
                             when (tapped) {
                                 is TimelineButton.Add -> addMedia()
                                 is TimelineButton.Cut -> transition(tapped.nextClipId)
@@ -359,6 +412,14 @@ fun Timeline(
                                 TimelineButton.Cover -> openCover()
                                 null -> choose(if (hit?.id == currentSelected) null else hit?.id)
                             }
+                            return@awaitEachGesture
+                        }
+
+                        if (outcome == Outcome.LongPress && hit != null && hit.trackId == layout.main?.trackId) {
+                            // The main track: the order of its clips, thumbnails in a row to rearrange.
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            choose(hit.id)
+                            reorder = currentView.clips.filter { it.trackId == hit.trackId }.sortedBy { it.start }.map { it.id }
                             return@awaitEachGesture
                         }
 
@@ -483,7 +544,7 @@ fun Timeline(
                     )
                 }
             }
-            if (main != null) drawMainExtras(measurer, words, glyphs, media, view, main, selected, cover, ::x)
+            if (main != null) drawMainExtras(measurer, words, glyphs, media, view, main, selected, cover, ::x, centre)
 
             // The selection: a thick lime frame and chunky white handles.
             val chosen = view.clip(selected)
@@ -522,6 +583,19 @@ fun Timeline(
         }
 
         drawRuler(measurer, position, scale, centre)
+
+        val order = reorder
+        if (order == null) {
+            // The "+" on the playhead line: media goes in where the line is.
+            val s = PLUS.toPx()
+            val top = RULER.toPx() + 6.dp.toPx()
+            drawCircle(Color.White, s / 2, Offset(centre, top + s / 2))
+            drawCircle(ConcatColors.page.copy(alpha = 0.5f), s / 2, Offset(centre, top + s / 2), style = Stroke(1.dp.toPx()))
+            val g = 22.dp.toPx()
+            glyph(glyphs.plus, Offset(centre - g / 2, top + (s - g) / 2), g, ConcatColors.page)
+        } else {
+            drawReorderRow(measurer, glyphs, media, view, order, selected, words)
+        }
 
         // The playhead: a 2dp lime line with a knob that springs under a finger.
         val head = ConcatColors.accent
@@ -596,8 +670,13 @@ private fun buttonAt(
     layout: LaneLayout,
     at: Offset,
     x: (Double) -> Float,
+    playheadX: Float,
     density: androidx.compose.ui.unit.Density,
 ): TimelineButton? = with(density) {
+    // The "+" on the playhead line, under the ruler: media goes in where the line is.
+    if (abs(at.x - playheadX) < PLUS.toPx() / 2 + 8.dp.toPx() && at.y in RULER.toPx()..(RULER.toPx() + PLUS.toPx() + 12.dp.toPx())) {
+        return TimelineButton.Add
+    }
     val main = layout.main ?: return null
     val reach = 10.dp.toPx()
     val clips = view.clips.filter { it.trackId == main.trackId }.sortedBy { it.start }
@@ -611,9 +690,6 @@ private fun buttonAt(
         }
     }
     if (at.y < main.top - reach || at.y > main.bottom + reach) return null
-    val end = clips.maxOfOrNull { it.end } ?: 0.0
-    val plusLeft = x(end) + 12.dp.toPx()
-    if (at.x in (plusLeft - reach)..(plusLeft + PLUS.toPx() + reach)) return TimelineButton.Add
     val coverRight = x(0.0) - 12.dp.toPx()
     val coverLeft = coverRight - main.height
     if (at.x in coverLeft..coverRight) return TimelineButton.Cover
@@ -903,7 +979,7 @@ private fun DrawScope.drawSelection(measurer: TextMeasurer, clip: Clip, left: Fl
 
 /** Before the main track, its cover and its sound switch; after it, "+"; on each cut, a transition button. */
 /** The words the main track draws on the canvas, looked up in composition. */
-private class MainWords(val cover: String, val muted: String, val sound: String, val addMedia: String)
+private class MainWords(val cover: String, val muted: String, val sound: String, val addMedia: String, val reorder: String = "")
 
 private fun DrawScope.drawMainExtras(
     measurer: TextMeasurer,
@@ -915,6 +991,7 @@ private fun DrawScope.drawMainExtras(
     selected: String?,
     cover: ImageBitmap?,
     x: (Double) -> Float,
+    playheadX: Float,
 ) {
     val clips = view.clips.filter { it.trackId == main.trackId }.sortedBy { it.start }
 
@@ -982,18 +1059,60 @@ private fun DrawScope.drawMainExtras(
         glyph(glyphs.transition, Offset(cx - g / 2, main.centre - g / 2), g, ConcatColors.onAccent)
     }
 
-    // "+" after the last clip: more media.
-    val end = clips.maxOfOrNull { it.end } ?: 0.0
-    val plusLeft = x(end) + 12.dp.toPx()
-    if (plusLeft < size.width) {
-        val s = PLUS.toPx()
-        drawRoundRect(Color.White, Offset(plusLeft, main.centre - s / 2), Size(s, s), CornerRadius(8.dp.toPx()))
-        val g = 22.dp.toPx()
-        glyph(glyphs.plus, Offset(plusLeft + (s - g) / 2, main.centre - g / 2), g, ConcatColors.page)
-        if (clips.isEmpty()) {
-            val hint = measurer.measure(words.addMedia, TextStyle(color = ConcatColors.fgMuted, fontSize = 13.sp, fontFamily = Inter))
-            val hx = plusLeft + s + 10.dp.toPx()
-            if (hx + hint.size.width <= size.width) drawText(hint, topLeft = Offset(hx, main.centre - hint.size.height / 2f))
-        }
+    if (clips.isEmpty()) {
+        val hint = measurer.measure(words.addMedia, TextStyle(color = ConcatColors.fgMuted, fontSize = 13.sp, fontFamily = Inter))
+        val hx = playheadX + PLUS.toPx() + 12.dp.toPx()
+        if (hx + hint.size.width <= size.width) drawText(hint, topLeft = Offset(hx, main.centre - hint.size.height / 2f))
     }
+}
+
+/**
+ * The main track in reorder mode: its clips as a row of thumbnails, dragged
+ * left or right to change the order, with the tick on the right to finish.
+ */
+private fun DrawScope.drawReorderRow(
+    measurer: TextMeasurer,
+    glyphs: TimelineGlyphs,
+    media: MediaCache,
+    view: ProjectView,
+    order: List<String>,
+    selected: String?,
+    words: MainWords,
+) {
+    val pads = 8.dp.toPx()
+    val tileWidth = ((size.width - pads * 2) / order.size.coerceAtLeast(1)).coerceIn(44.dp.toPx(), 72.dp.toPx())
+    val tileTop = RULER.toPx() + 34.dp.toPx()
+    val tileHeight = min(72.dp.toPx(), size.height - tileTop - 12.dp.toPx()).coerceAtLeast(40.dp.toPx())
+    val dim = Color.Black.copy(alpha = 0.45f)
+    drawRect(dim, Offset(0f, RULER.toPx()), Size(size.width, size.height - RULER.toPx()))
+    val hint = measurer.measure(words.reorder, TextStyle(color = ConcatColors.fg, fontSize = 12.sp, fontFamily = Inter))
+    drawText(hint, topLeft = Offset(pads, RULER.toPx() + 10.dp.toPx()))
+    order.forEachIndexed { i, id ->
+        val clip = view.clip(id) ?: return@forEachIndexed
+        val left = pads + i * tileWidth
+        val box = Rect(left + 2.dp.toPx(), tileTop, left + tileWidth - 2.dp.toPx(), tileTop + tileHeight)
+        val corner = CornerRadius(8.dp.toPx())
+        val shape = Path().apply { addRoundRect(RoundRect(box, corner)) }
+        clipPath(shape) {
+            drawRect(KindColors.of(clip.kind).well, box.topLeft, box.size)
+            val file = view.mediaOf(clip)?.path
+            if (file != null && (clip.kind == ClipKind.Video || clip.kind == ClipKind.Image)) {
+                drawFilmstrip(media, file, clip, box, 1f)
+            }
+        }
+        drawRoundRect(
+            if (id == selected) ConcatColors.accent else Color.White.copy(alpha = 0.5f),
+            box.topLeft, box.size, corner, style = Stroke((if (id == selected) 3.dp else 1.dp).toPx()),
+        )
+        drawRoundRect(Color.Black.copy(alpha = 0.65f), Offset(box.left, box.bottom - 16.dp.toPx()), Size(box.width, 16.dp.toPx()))
+        val label = measurer.measure(
+            "${i + 1}", TextStyle(color = Color.White, fontSize = 10.sp, fontFamily = Inter, fontFeatureSettings = "tnum"),
+        )
+        drawText(label, topLeft = Offset(box.center.x - label.size.width / 2f, box.bottom - 8.dp.toPx() - label.size.height / 2f))
+    }
+    val doneSize = 40.dp.toPx()
+    val done = Offset(size.width - pads - doneSize / 2, RULER.toPx() + 16.dp.toPx())
+    drawCircle(ConcatColors.accent, doneSize / 2, done)
+    val g = 22.dp.toPx()
+    glyph(glyphs.check, Offset(done.x - g / 2, done.y - g / 2), g, ConcatColors.onAccent)
 }

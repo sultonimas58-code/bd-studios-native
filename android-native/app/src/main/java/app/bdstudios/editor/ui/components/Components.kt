@@ -257,6 +257,7 @@ fun ToolButton(
     active: Boolean = false,
     enabled: Boolean = true,
     width: Dp = 64.dp,
+    accentIcon: Boolean = false,
 ) {
     Column(
         modifier
@@ -275,7 +276,14 @@ fun ToolButton(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        ConcatIcon(icon, tint = if (active) ConcatColors.accent else ConcatColors.fg, size = 24.dp)
+        if (accentIcon) {
+            Box(
+                Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape).background(ConcatColors.accent),
+                contentAlignment = Alignment.Center,
+            ) { ConcatIcon(icon, tint = ConcatColors.onAccent, size = 22.dp) }
+        } else {
+            ConcatIcon(icon, tint = if (active) ConcatColors.accent else ConcatColors.fg, size = 24.dp)
+        }
         Spacer(Modifier.height(6.dp))
         Text(
             label,

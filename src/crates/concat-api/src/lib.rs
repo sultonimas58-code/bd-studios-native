@@ -3293,6 +3293,7 @@ fn catalogue(kind: Option<&str>) -> Result<Vec<PackageInfo>, ApiError> {
                 kind: format!("{:?}", meta.kind).to_ascii_lowercase(),
                 category: meta.category.clone(),
                 description: meta.description.clone(),
+                moves: package.moves(),
                 intensity: meta.intensity.clone(),
                 params: package
                     .manifest

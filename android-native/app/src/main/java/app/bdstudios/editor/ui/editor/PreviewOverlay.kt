@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
@@ -152,6 +153,13 @@ fun PreviewOverlay(
     onCommit: (clipId: String, placement: Placement) -> Unit,
     onEditText: (clipId: String) -> Unit,
     modifier: Modifier = Modifier,
+    /** Clips the menu places: watermarks. Selected, changed in their panel, never dragged here. */
+    lockedIds: Set<String> = emptySet(),
+    /** The crop menu: a frame over the picture, dragged by its sides and corners. */
+    cropMode: Boolean = false,
+    /** The chosen ratio, width over height, kept while cropping; null for free. */
+    cropRatio: Float? = null,
+    onCrop: (left: Double, top: Double, right: Double, bottom: Double) -> Unit = { _, _, _, _ -> },
 ) {
     val haptics = LocalHapticFeedback.current
     var live by remember { mutableStateOf<Pair<String, Placement>?>(null) }
@@ -190,6 +198,10 @@ fun PreviewOverlay(
     }
 
     var lastTap by remember { mutableStateOf(Pair("", 0L)) }
+    // The crop frame as it is dragged, in preview pixels; null until the first touch.
+    var cropRect by remember(cropMode, selected) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var cropping by remember { mutableStateOf(false) }
+    val currentCrop by rememberUpdatedState(onCrop)
 
     Canvas(
         modifier.fillMaxSize().pointerInput(Unit) {
@@ -204,8 +216,83 @@ fun PreviewOverlay(
                 // A title or overlay under the finger wins over the main
                 // picture behind it, even while that picture is selected.
                 val hit = hitTest(down.position, frame)
+                if (cropMode && chosen != null) {
+                    // Cropping: a frame over the picture; its sides and corners resize it, its
+                    // inside moves it. On lift, the picture is cropped to it.
+                    down.consume()
+                    val reach = 28.dp.toPx()
+                    var rect = cropRect ?: Rect(0f, 0f, frame.width, frame.height)
+                    val nearL = abs(down.position.x - rect.left) < reach
+                    val nearR = abs(down.position.x - rect.right) < reach
+                    val nearT = abs(down.position.y - rect.top) < reach
+                    val nearB = abs(down.position.y - rect.bottom) < reach
+                    val insideY = down.position.y > rect.top - reach && down.position.y < rect.bottom + reach
+                    val insideX = down.position.x > rect.left - reach && down.position.x < rect.right + reach
+                    var left = nearL && insideY
+                    var right = nearR && insideY
+                    var top = nearT && insideX
+                    var bottom = nearB && insideX
+                    var move = false
+                    if (!(left || right || top || bottom)) {
+                        if (rect.contains(down.position)) move = true
+                    }
+                    val ratio = cropRatio
+                    val minSide = 0.08f
+                    var start = rect
+                    cropping = true
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        change.consume()
+                        val d = change.position - down.position
+                        var l = start.left; var t = start.top; var r = start.right; var b = start.bottom
+                        if (move) {
+                            l += d.x; r += d.x; t += d.y; b += d.y
+                            if (l < 0f) { r -= l; l = 0f }
+                            if (t < 0f) { b -= t; t = 0f }
+                            if (r > frame.width) { l -= r - frame.width; r = frame.width }
+                            if (b > frame.height) { t -= b - frame.height; b = frame.height }
+                        } else {
+                            if (left) l = (l + d.x).coerceIn(0f, r - minSide * frame.width)
+                            if (right) r = (r + d.x).coerceIn(l + minSide * frame.width, frame.width)
+                            if (top) t = (t + d.y).coerceIn(0f, b - minSide * frame.height)
+                            if (bottom) b = (b + d.y).coerceIn(t + minSide * frame.height, frame.height)
+                            if (ratio != null) {
+                                // Keep the ratio: the far side follows, about the frame's middle.
+                                val w = r - l
+                                val h = w / ratio
+                                val midY = (t + b) / 2
+                                t = (midY - h / 2).coerceAtLeast(0f)
+                                b = (midY + h / 2).coerceAtMost(frame.height)
+                                if (b - t < h - 1f) {
+                                    // Ran into the frame: size from the height instead.
+                                    val hh = b - t
+                                    val ww = hh * ratio
+                                    val midX = (l + r) / 2
+                                    l = (midX - ww / 2).coerceAtLeast(0f)
+                                    r = (l + ww).coerceAtMost(frame.width)
+                                }
+                            }
+                        }
+                        rect = Rect(l, t, r, b)
+                        cropRect = rect
+                    }
+                    cropping = false
+                    val clipCrop = chosen.crop
+                    fun num(key: String) = clipCrop.number(key, 0.0)
+                    val visW = (1.0 - num("left") - num("right")).coerceAtLeast(1e-3)
+                    val visH = (1.0 - num("top") - num("bottom")).coerceAtLeast(1e-3)
+                    currentCrop(
+                        num("left") + rect.left / frame.width * visW,
+                        num("top") + rect.top / frame.height * visH,
+                        num("right") + (frame.width - rect.right) / frame.width * visW,
+                        num("bottom") + (frame.height - rect.bottom) / frame.height * visH,
+                    )
+                    return@awaitEachGesture
+                }
                 val over = hit?.takeIf { it.id != chosen?.id && it.trackId != mainTrackId }
-                if (chosen != null) {
+                if (chosen != null && chosen.id !in lockedIds) {
                     val box = boxOf(v, chosen, live?.takeIf { it.first == chosen.id }?.second ?: Placement.of(chosen), frame, currentBounds)
                     when {
                         box.corners.any { (it - down.position).getDistance() < handleReach } -> grip = Grip.Corner
@@ -214,7 +301,7 @@ fun PreviewOverlay(
                     if (grip != Grip.None) target = chosen
                 }
                 if (target == null) {
-                    target = hit
+                    target = hit?.takeIf { it.id !in lockedIds }
                     if (target != null) grip = Grip.Body
                 }
                 val clip = target
@@ -323,6 +410,28 @@ fun PreviewOverlay(
             if (guides.first) drawLine(ConcatColors.accent, Offset(frame.width / 2, 0f), Offset(frame.width / 2, frame.height), 1.5.dp.toPx())
             if (guides.second) drawLine(ConcatColors.accent, Offset(0f, frame.height / 2), Offset(frame.width, frame.height / 2), 1.5.dp.toPx())
         }
+        if (cropMode) {
+            val rect = cropRect ?: Rect(0f, 0f, frame.width, frame.height)
+            val shade = Color.Black.copy(alpha = 0.55f)
+            drawRect(shade, Offset(0f, 0f), Size(frame.width, rect.top))
+            drawRect(shade, Offset(0f, rect.bottom), Size(frame.width, frame.height - rect.bottom))
+            drawRect(shade, Offset(0f, rect.top), Size(rect.left, rect.height))
+            drawRect(shade, Offset(rect.right, rect.top), Size(frame.width - rect.right, rect.height))
+            // Thirds, a guide for framing.
+            val thin = Color.White.copy(alpha = 0.35f)
+            for (i in 1..2) {
+                val gx = rect.left + rect.width * i / 3
+                val gy = rect.top + rect.height * i / 3
+                drawLine(thin, Offset(gx, rect.top), Offset(gx, rect.bottom), 1.dp.toPx())
+                drawLine(thin, Offset(rect.left, gy), Offset(rect.right, gy), 1.dp.toPx())
+            }
+            drawRect(Color.White, rect.topLeft, rect.size, style = Stroke(2.dp.toPx()))
+            val bar = 18.dp.toPx()
+            for ((cx, cy) in listOf(rect.topLeft, Offset(rect.right, rect.top), rect.bottomRight, Offset(rect.left, rect.bottom))) {
+                drawRect(ConcatColors.accent, Offset(cx - bar / 2, cy - bar / 2), Size(bar, bar))
+            }
+            return@Canvas
+        }
         val clip = view.clip(selected)?.takeIf { it.placeable && position >= it.start && position < it.end } ?: return@Canvas
         val placement = live?.takeIf { it.first == clip.id }?.second ?: Placement.of(clip)
         val box = boxOf(view, clip, placement, frame, bounds)
@@ -340,6 +449,10 @@ fun PreviewOverlay(
             if (i == 2) continue
             drawCircle(Color.Black.copy(alpha = 0.3f * alpha), 7.dp.toPx(), corner)
             drawCircle(Color.White.copy(alpha = alpha), 6.dp.toPx(), corner)
+        }
+        if (clip.id in lockedIds) {
+            // A watermark: its place is a menu's, so only its outline shows.
+            return@Canvas
         }
         // The bottom-right handle scales and turns: lime, with the turn mark.
         val handle = corners[2]

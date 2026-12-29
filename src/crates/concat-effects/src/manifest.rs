@@ -167,6 +167,10 @@ pub struct Meta {
     /// The parameter the simple view shows as the one slider.
     #[serde(default)]
     pub intensity: Option<String>,
+    /// Whether the picture moves over time, for a package whose code does
+    /// not read the time itself (a flash, a zoom). Absent: read the code.
+    #[serde(default)]
+    pub moves: Option<bool>,
     /// Earlier ids this package answers to, so projects that stored them
     /// keep rendering.
     #[serde(default)]

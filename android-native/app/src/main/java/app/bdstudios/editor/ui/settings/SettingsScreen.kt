@@ -38,6 +38,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.bdstudios.editor.token.LicenseStatus
+import app.bdstudios.editor.token.Phase
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -129,6 +132,15 @@ fun SettingsScreen(onBack: () -> Unit, model: SettingsViewModel = viewModel()) {
     var deleting by remember { mutableStateOf<ModelInfo?>(null) }
     LaunchedEffect(Unit) { model.load() }
     BackHandler(onBack = onBack)
+    val context = LocalContext.current
+    val license = remember { app.bdstudios.editor.token.LicenseManager.get(context.applicationContext) }
+    val licenseStatus by license.status.collectAsStateWithLifecycle()
+    var showUser by remember { mutableStateOf(false) }
+    if (showUser) {
+        BackHandler(onBack = { showUser = false })
+        UserScreen(license, licenseStatus, onBack = { showUser = false })
+        return
+    }
 
     Column(Modifier.fillMaxSize().background(ConcatColors.page).safeDrawingPadding()) {
         BdSettingsHeader(onBack)
@@ -137,6 +149,7 @@ fun SettingsScreen(onBack: () -> Unit, model: SettingsViewModel = viewModel()) {
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
             item { BrandCard(version, fake = model.fake) }
+            item { BdSection(stringResource(R.string.bd_setAccount)) { UserCard(licenseStatus, onClick = { showUser = true }) } }
             item { BdSection(stringResource(R.string.common_settings)) { AppearanceCard(); Spacer(Modifier.height(Spacing.sm)); LanguagePicker() } }
             item { BdSection(stringResource(R.string.settings_about)) { AboutCard(version, fake = model.fake) } }
             item {
@@ -150,7 +163,6 @@ fun SettingsScreen(onBack: () -> Unit, model: SettingsViewModel = viewModel()) {
                 }
             }
             item { BdSection(stringResource(R.string.bd_setContact)) { ContactCard() } }
-            item { BdFooter() }
             item { Spacer(Modifier.height(Spacing.xl)) }
         }
     }
@@ -207,7 +219,7 @@ fun BdCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun BdSection(title: String, content: @Composable () -> Unit) {
+internal fun BdSection(title: String, content: @Composable () -> Unit) {
     Column {
         Text(title.uppercase(), style = ConcatType.badge.copy(letterSpacing = 1.2.sp), color = ConcatColors.fgMuted,
             modifier = Modifier.padding(start = 4.dp, bottom = Spacing.sm))
@@ -217,7 +229,7 @@ private fun BdSection(title: String, content: @Composable () -> Unit) {
 
 /** A card row: icon, title and note, and whatever is at the end. */
 @Composable
-private fun BdRow(icon: ImageVector, title: String, note: String? = null, tint: Color = ConcatColors.fg,
+internal fun BdRow(icon: ImageVector, title: String, note: String? = null, tint: Color = ConcatColors.fg,
                   onClick: (() -> Unit)? = null, trailing: @Composable () -> Unit = {}) {
     Row(
         Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick) else Modifier)
@@ -262,7 +274,7 @@ private fun Segment(light: Boolean) {
 }
 
 @Composable
-private fun BdDetail(label: String, value: String) {
+internal fun BdDetail(label: String, value: String) {
     Row(Modifier.fillMaxWidth()) {
         Text(label, style = ConcatType.caption.copy(fontSize = 12.sp), color = ConcatColors.fgMuted, modifier = Modifier.width(110.dp))
         Text(value, style = ConcatType.label.copy(fontSize = 12.sp), color = ConcatColors.fg, modifier = Modifier.weight(1f))
@@ -437,9 +449,32 @@ private fun ModelRow(info: ModelInfo, progress: Float?, onDownload: () -> Unit, 
 }
 
 @Composable
+private fun UserCard(status: LicenseStatus, onClick: () -> Unit) {
+    BdCard {
+        BdRow(
+            if (status.phase == Phase.EXPIRED) ConcatIcons.Lock else ConcatIcons.Unlock,
+            status.license?.userName ?: stringResource(R.string.bd_licNoToken),
+            status.license?.let {
+                stringResource(R.string.bd_licUserNo, it.userNo) + " · " +
+                    if (status.phase == Phase.NOT_STARTED) stringResource(R.string.bd_licNotStarted) else stringResource(R.string.bd_licRemainingShort, formatRemaining(status.remaining))
+            } ?: stringResource(R.string.bd_setUserNote),
+            tint = phaseColour(status.phase),
+            onClick = onClick,
+        ) {
+            ConcatIcon(ConcatIcons.ChevronRight, size = 18.dp, tint = ConcatColors.fgMuted)
+        }
+    }
+}
+
+@Composable
 private fun ContactCard() {
     val context = LocalContext.current
     BdCard {
+        BdRow(ConcatIcons.ArrowUpRight, BdContact.TELEGRAM_HANDLE, stringResource(R.string.bd_licTelegramShort), tint = ConcatColors.accent,
+            onClick = { openTelegram(context) },
+        ) {
+            Text(stringResource(R.string.bd_open), style = ConcatType.label, color = ConcatColors.accent)
+        }
         BdRow(ConcatIcons.ArrowUpRight, stringResource(R.string.bd_contactInstagram), BdAbout.INSTAGRAM_HANDLE, tint = ConcatColors.accent,
             onClick = {
                 context.startActivity(
@@ -450,20 +485,6 @@ private fun ContactCard() {
             Text(stringResource(R.string.bd_open), style = ConcatType.label, color = ConcatColors.accent)
         }
         Text(stringResource(R.string.bd_contactText), style = ConcatType.body.copy(fontSize = 13.sp), color = ConcatColors.fgMuted)
-    }
-}
-
-@Composable
-private fun BdFooter() {
-    Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xl), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(44.dp).clip(CircleShape).border(1.dp, ConcatColors.line, CircleShape).padding(4.dp)) {
-            Image(painterResource(R.drawable.bd_logo), contentDescription = null, modifier = Modifier.fillMaxSize().clip(CircleShape))
-        }
-        Spacer(Modifier.height(Spacing.sm))
-        Text(stringResource(R.string.bd_brandFooter), style = ConcatType.badge.copy(letterSpacing = 1.4.sp), color = ConcatColors.fg)
-        Text(stringResource(R.string.bd_developedBy, BdAbout.CREATOR), style = ConcatType.caption, color = ConcatColors.fgMuted)
-        Text("${BdAbout.CREATOR_FULL} · ${BdAbout.STUDIO}", style = ConcatType.caption, color = ConcatColors.fgMuted, textAlign = TextAlign.Center)
-        Text(stringResource(R.string.bd_copyrightText, BdAbout.YEAR, BdAbout.STUDIO), style = ConcatType.caption, color = ConcatColors.fgDim)
     }
 }
 

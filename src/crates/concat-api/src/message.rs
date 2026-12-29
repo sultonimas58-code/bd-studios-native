@@ -1312,6 +1312,10 @@ pub struct PackageInfo {
     pub category: String,
     /// A sentence about it.
     pub description: String,
+    /// Whether the picture moves as the clip plays: BD Studios' Effects.
+    /// False is a look that is the same on every frame: its Filters.
+    #[serde(default)]
+    pub moves: bool,
     /// The parameter the simple view shows as the one slider, if any.
     pub intensity: Option<String>,
     /// The knobs, in the order the inspector shows them.
