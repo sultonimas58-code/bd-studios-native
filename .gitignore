@@ -5,3 +5,4 @@
 .gradle/
 *.log
 local.properties
+dist/

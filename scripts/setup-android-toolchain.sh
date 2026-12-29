@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs everything BD Studios native Android build needs Android build needs (CI parity):
+# Installs everything the BD Studios native Android build needs (CI parity):
 # JDK 17, Android SDK (platform 35, build-tools 35), NDK 28.2.13676358,
 # Rust 1.95.0 + Android targets, cargo-ndk, cmake, libclang.
 set -euo pipefail
@@ -28,6 +28,22 @@ fi
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 yes | sdkmanager --licenses >/dev/null
 sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358" >/dev/null
-sudo ln -sfn /usr/lib/jvm/java-17-openjdk-amd64 /opt/java17 2>/dev/null || true
+sudo ln -sfn "$(ls -d /usr/lib/jvm/*17* | head -1)" /opt/java17 2>/dev/null || true
+# NDK 28 dropped the old platforms/ layout that CMake's Android module still
+# looks for; link the sysroot there so whisper.cpp's build finds it.
+NDK=$(ls -d "$ANDROID_HOME"/ndk/28.* | sort -V | tail -1)
+SR="$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+ln -sfn linux-x86_64 "$NDK/toolchains/llvm/prebuilt/linux-x86"   # CMake 3.28 strips the host tag
+for a in 21 26 35; do
+  mkdir -p "$NDK/platforms/android-$a"
+  for k in arm64 x86_64; do ln -sfn "$SR" "$NDK/platforms/android-$a/arch-$k"; done
+done
+STL="$NDK/sources/cxx-stl"
+mkdir -p "$STL/llvm-libc++/libs/arm64-v8a" "$STL/llvm-libc++/libs/x86_64" "$STL/llvm-libc++abi"
+ln -sfn "$SR/usr/include/c++/v1" "$STL/llvm-libc++/include"
+ln -sfn "$SR/usr/include/c++/v1" "$STL/llvm-libc++abi/include"
+ln -sfn "$SR/usr/lib/aarch64-linux-android/libc++_static.a" "$STL/llvm-libc++/libs/arm64-v8a/libc++_static.a"
+ln -sfn "$SR/usr/lib/x86_64-linux-android/libc++_static.a" "$STL/llvm-libc++/libs/x86_64/libc++_static.a"
+sudo apt-get install -y -qq libssl-dev >/dev/null
 echo "== done"
 ls "$ANDROID_HOME/ndk"

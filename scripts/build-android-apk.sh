@@ -13,7 +13,7 @@ esac
 repo=$(cd "$(dirname "$0")/.." && pwd)
 export ANDROID_HOME=${ANDROID_HOME:-$HOME/android-sdk}
 export ANDROID_NDK_HOME=${ANDROID_NDK_HOME:-$(ls -d "$ANDROID_HOME"/ndk/28.* | sort -V | tail -1)}
-export JAVA_HOME=${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk-amd64}
+export JAVA_HOME=${JAVA_HOME:-$(ls -d /usr/lib/jvm/*17* 2>/dev/null | head -1)}
 export PATH=/usr/local/cargo/bin:$HOME/.cargo/bin:$PATH
 
 echo "== [1/4] FFmpeg for $target";   "$repo/src/scripts/ffmpeg-mobile.sh" "$target"
