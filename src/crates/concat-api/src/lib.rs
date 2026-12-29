@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Jareer Abdullah and Concat contributors
 
-//! The Concat API: the one dispatcher every way of driving the editor
+//! The BDApps API: the one dispatcher every way of driving the editor
 //! without its window goes through.
 //!
 //! The command line, a daemon on a socket, an MCP server, a plugin: each is
@@ -143,9 +143,9 @@ impl std::fmt::Display for Refusal {
             Refusal::Here(holder) => write!(f, "open in {holder}"),
             Refusal::Elsewhere(owner) => {
                 let what = if owner.role == "window" {
-                    "a Concat window"
+                    "a BDApps window"
                 } else {
-                    "another Concat process"
+                    "another BDApps process"
                 };
                 match owner.pid {
                     Some(pid) => write!(f, "open in {what} (process {pid})"),
@@ -4094,7 +4094,7 @@ mod tests {
         let refused = err(api.dispatch(Request::ProjectOpen { path: path.clone() }));
         assert_eq!(refused.code, ErrorCode::Refused);
         assert!(
-            refused.message.contains("a Concat window (process"),
+            refused.message.contains("a BDApps window (process"),
             "{}",
             refused.message
         );
@@ -4108,7 +4108,7 @@ mod tests {
 
         let refused = err(other.dispatch(Request::ProjectOpen { path: path.clone() }));
         assert!(
-            refused.message.contains("another Concat process"),
+            refused.message.contains("another BDApps process"),
             "{}",
             refused.message
         );

@@ -29,7 +29,7 @@
 //!
 //! - **`"concat-project": 1`** comes first and says what the file is and
 //!   which edition of the format; this build reads edition 1. A project
-//!   of an earlier Concat, or anything else, is refused, said plainly.
+//!   of an earlier BDApps, or anything else, is refused, said plainly.
 //! - **`mint`** is the count ids are made from, per writer (see
 //!   [`Mint`]). The document's revision is not written: it counts the
 //!   changes of one session.
@@ -200,7 +200,7 @@ pub enum Refused {
     NotJson(String),
     /// It is JSON, and not a project.
     NotAProject,
-    /// A project of an earlier Concat, whose format this build does not
+    /// A project of an earlier BDApps, whose format this build does not
     /// read.
     Earlier,
     /// A project in a later edition of the format.
@@ -214,22 +214,22 @@ pub enum Refused {
 impl fmt::Display for Refused {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Refused::NotText => f.write_str("this is not a Concat project: it is not text"),
+            Refused::NotText => f.write_str("this is not a BDApps project: it is not text"),
             Refused::NotJson(why) => write!(f, "this project's file is damaged: {why}"),
-            Refused::NotAProject => f.write_str("this is not a Concat project"),
+            Refused::NotAProject => f.write_str("this is not a BDApps project"),
             Refused::Earlier => f.write_str(
-                "this project was saved by an earlier Concat, whose projects this one does not open",
+                "this project was saved by an earlier BDApps, whose projects this one does not open",
             ),
             Refused::Later(edition) => write!(
                 f,
-                "this project was saved by a later Concat, in edition {edition} of its format; \
+                "this project was saved by a later BDApps, in edition {edition} of its format; \
                  this one reads edition {EDITION}"
             ),
             Refused::Needs(features) => {
                 let names: Vec<String> = features.iter().map(|f| format!("\"{f}\"")).collect();
                 write!(
                     f,
-                    "this project needs a later Concat: it uses {}, which this one does not have",
+                    "this project needs a later BDApps: it uses {}, which this one does not have",
                     names.join(" and ")
                 )
             }

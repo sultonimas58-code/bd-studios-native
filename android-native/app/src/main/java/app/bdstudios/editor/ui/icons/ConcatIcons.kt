@@ -165,6 +165,7 @@ object ConcatIcons {
     val Rotate: ImageVector by lazy { glyph("rotate", Layer(Paint.Stroked, "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8 M21 3v5h-5")) }
     val Reverse: ImageVector by lazy { glyph("reverse", Layer(Paint.Stroked, "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5")) }
     val FlipH: ImageVector by lazy { glyph("flip-h", Layer(Paint.Stroked, "M 12 3 L 12 21 M 8 7 L 3 12 L 8 17 Z M 16 7 L 21 12 L 16 17 Z")) }
+    val Stamp: ImageVector by lazy { glyph("stamp", Layer(Paint.Stroked, "M5 3h14 M19 13h-3a2 2 0 0 0-2 2v2h-4v-2a2 2 0 0 0-2-2H5 M4 19h16a1 1 0 0 1 1 1v1H3v-1a1 1 0 0 1 1-1z M9 5a3 3 0 0 1 6 0v4l-1 1H10l-1-1z")) }
     val FlipV: ImageVector by lazy { glyph("flip-v", Layer(Paint.Stroked, "M 3 12 L 21 12 M 7 8 L 12 3 L 17 8 Z M 7 16 L 12 21 L 17 16 Z")) }
     val Angle: ImageVector by lazy { glyph("angle", Layer(Paint.Stroked, "M 4 20 L 20 20 M 4 20 L 17 7 M 14 20 A 10 10 0 0 0 11 12.9")) }
 

@@ -9,9 +9,9 @@ Point your client at the Concat binary with the one argument `--mcp`.
 | System | Command |
 | --- | --- |
 | macOS | `/Applications/Concat.app/Contents/MacOS/concat` |
-| Windows (installed for you) | `%LOCALAPPDATA%\Programs\Concat\concat.exe` |
-| Windows (installed for everyone, or the .msi) | `C:\Program Files\Concat\concat.exe` |
-| Linux (.deb, .rpm, Arch) | `/usr/bin/concat` |
+| Windows (installed for you) | `%LOCALAPPDATA%\Programs\BDApps\bdapps.exe` |
+| Windows (installed for everyone, or the .msi) | `C:\Program Files\BDApps\bdapps.exe` |
+| Linux (.deb, .rpm, Arch) | `/usr/bin/bdapps` |
 | Linux (AppImage) | the `.AppImage` file itself |
 
 **Claude Code:**
@@ -33,7 +33,7 @@ claude mcp add concat -- /Applications/Concat.app/Contents/MacOS/concat --mcp
 }
 ```
 
-On Windows, write the path with doubled backslashes in JSON: `"C:\\Program Files\\Concat\\concat.exe"`.
+On Windows, write the path with doubled backslashes in JSON: `"C:\\Program Files\\BDApps\\bdapps.exe"`.
 
 ## How it reaches Concat
 

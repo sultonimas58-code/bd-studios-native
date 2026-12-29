@@ -344,7 +344,7 @@ pub fn cpu_backend() -> Result<String, String> {
                 }
             }
             Err(format!(
-                "whisper's CPU kernels (ggml-cpu-*) are missing from {} - reinstall Concat",
+                "whisper's CPU kernels (ggml-cpu-*) are missing from {} - reinstall BDApps",
                 folders[0].display()
             ))
         })
@@ -380,7 +380,7 @@ fn whisper_gpu() -> Result<String, String> {
         // whisper's too: the device that froze the machine is the one it
         // would run on.
         if std::env::var("CONCAT_GPU").is_ok_and(|v| v.trim().eq_ignore_ascii_case("software")) {
-            return Err("Concat draws in software, which keeps the GPU out of it".to_owned());
+            return Err("BDApps draws in software, which keeps the GPU out of it".to_owned());
         }
         // SAFETY: lookups in ggml's registry of devices, which ggml guards
         // itself; descriptions are C strings ggml owns for the life of the
@@ -488,7 +488,7 @@ fn speech_spans(dirs: &AppDirs, samples: &[f32], threads: usize) -> Option<Vec<(
     let spans = vad_model(dirs).and_then(|path| {
         let path = path
             .to_str()
-            .ok_or_else(|| format!("{} is not a path Concat can open", path.display()))?
+            .ok_or_else(|| format!("{} is not a path BDApps can open", path.display()))?
             .to_owned();
         let mut context_params = WhisperVadContextParams::new();
         context_params.set_n_threads(threads as i32);
@@ -916,13 +916,13 @@ pub struct TranscribeRequest {
 struct LoadedModel {
     id: String,
     /// Loaded for the GPU; the measurement in the tests also runs one on
-    /// the CPU, which is what most machines that run Concat have.
+    /// the CPU, which is what most machines that run BDApps have.
     gpu: bool,
     context: WhisperContext,
 }
 
 /// How a run decodes. [`Recipe::SHIPPED`] is what the app runs. The
-/// measurement in the tests also runs [`Recipe::BEFORE`], how Concat
+/// measurement in the tests also runs [`Recipe::BEFORE`], how BDApps
 /// decoded until the Indonesian report - greedy, the language heard from
 /// the file's first thirty seconds, every second of the sound - so what
 /// each change is worth can be measured again and not taken on trust.
@@ -1021,7 +1021,7 @@ impl Transcriber {
         })
     }
 
-    /// Streams one model from Concat's mirror into the models folder. Blocks
+    /// Streams one model from BDApps's mirror into the models folder. Blocks
     /// for the whole download: run it on its own thread.
     ///
     /// Written to `<file>.part` and renamed at the end: a download killed
@@ -1068,9 +1068,9 @@ impl Transcriber {
 
     /// What model `id` is called as a file, and every address a download
     /// of it tries, in order: for a person whose network lets their
-    /// browser through and not Concat, who can fetch the first in the
+    /// browser through and not BDApps, who can fetch the first in the
     /// browser and hand the file to [`concat_host::models::supply`] under
-    /// that name. `None` for a model Concat does not know.
+    /// that name. `None` for a model BDApps does not know.
     pub fn model_sources(id: &str) -> Option<(String, Vec<String>)> {
         #[cfg(feature = "parakeet")]
         if id == crate::parakeet::ID {

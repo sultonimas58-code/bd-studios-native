@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Jareer Abdullah
 
-//! Signing Concat in to the Hub, and who the Hub says is signed in.
+//! Signing BDApps in to the Hub, and who the Hub says is signed in.
 //!
-//! Concat never sees a password. It asks the Hub for a code ([`Hub::ask`]),
-//! the person approves that code in their browser, and Concat collects a
+//! BDApps never sees a password. It asks the Hub for a code ([`Hub::ask`]),
+//! the person approves that code in their browser, and BDApps collects a
 //! sign-in ([`Hub::answer`]) that it keeps in the system's own store for
 //! secrets ([`Store`]) and sends with each request after. [`sign_in`] runs
 //! the whole of it on a thread of its own and says how it went.
@@ -24,14 +24,14 @@ use crate::net::{Failure, Trust};
 /// Where the Hub is.
 const HUB: &str = "https://concatapp.com";
 
-/// Who Concat says it is when it asks for a code.
+/// Who BDApps says it is when it asks for a code.
 const CLIENT: &str = if cfg!(target_os = "android") {
     "concat-android"
 } else {
     "concat-desktop"
 };
 
-/// The system Concat says it runs on.
+/// The system BDApps says it runs on.
 const PLATFORM: &str = if cfg!(target_os = "android") {
     "android"
 } else if cfg!(windows) {
@@ -353,7 +353,7 @@ enum Refusal {
         /// How long it asked to be left alone, when it said.
         wait: Option<Duration>,
     },
-    /// No answer reached Concat; why, for a person.
+    /// No answer reached BDApps; why, for a person.
     Unreached(String),
 }
 
@@ -403,9 +403,9 @@ fn said(body: &str) -> String {
         .map_or_else(|| body.chars().take(200).collect(), str::to_owned)
 }
 
-/// How Concat names itself to the Hub.
+/// How BDApps names itself to the Hub.
 pub(crate) fn agent() -> String {
-    format!("Concat/{}", env!("CARGO_PKG_VERSION"))
+    format!("BDApps/{}", env!("CARGO_PKG_VERSION"))
 }
 
 /// `ABCD2345` as it is shown, `ABCD-2345`.
@@ -421,7 +421,7 @@ fn dashed(code: &str) -> String {
 /// A code waiting for the person's answer.
 #[derive(Clone)]
 pub struct Code {
-    /// What Concat collects the sign-in with. Never shown, never logged.
+    /// What BDApps collects the sign-in with. Never shown, never logged.
     device: String,
     /// The code as the person reads it, `ABCD-2345`.
     pub code: String,
@@ -608,7 +608,7 @@ mod system {
 
     pub(super) fn save(token: &str) -> Result<(), String> {
         let mut target = wide(KEPT_AS);
-        let mut user = wide("Concat");
+        let mut user = wide("BDApps");
         let mut blob = token.as_bytes().to_vec();
         let size = u32::try_from(blob.len()).map_err(|_| "the sign-in is too long".to_owned())?;
         // SAFETY: CREDENTIALW is plain data, and all-zero is its empty value.
@@ -1091,7 +1091,7 @@ mod tests {
         assert_eq!(asked[0].bearer.as_deref(), Some("Bearer tok"));
     }
 
-    /// The Hub is not Concat's to count on: down, half up, or answering
+    /// The Hub is not BDApps's to count on: down, half up, or answering
     /// with a page that is not its own, every call comes back as an error
     /// to show, and nothing is forgotten on its say-so.
     #[test]

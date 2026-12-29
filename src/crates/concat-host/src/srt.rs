@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Jareer Abdullah
 
-//! SubRip subtitles: the `.srt` files every Concat reads and writes - the
+//! SubRip subtitles: the `.srt` files every BDApps reads and writes - the
 //! desktop's Captions panel and the phone's, through the API's
 //! `captions.import`.
 //!

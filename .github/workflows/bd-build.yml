@@ -191,7 +191,7 @@ jobs:
         run: |
           $d = "out/BD-Studios-${{ steps.v.outputs.version }}-windows-x86_64"
           New-Item -ItemType Directory -Force $d | Out-Null
-          Copy-Item src/target/x86_64-pc-windows-msvc/app/concat.exe "$d/BD-Studios.exe"
+          Copy-Item src/target/x86_64-pc-windows-msvc/release/bdapps.exe "$d/BDApps.exe"
           Copy-Item "$env:FFMPEG_DIR\bin\*.dll" $d
           if (Test-Path onnxruntime-win-x64*/lib/*.dll) { Copy-Item onnxruntime-win-x64*/lib/*.dll $d } else { & "$env:ProgramFiles\Git\bin\bash.exe" scripts/ci/onnxruntime.sh "win-x64"; Copy-Item onnxruntime-win-x64*/lib/*.dll $d }
           Compress-Archive -Path $d -DestinationPath "$d.zip"

@@ -78,7 +78,7 @@ pub fn ui_scale_by_environment() -> bool {
 /// (see [`LEAST_ROOM`]) is drawn at the largest on the list that does not,
 /// and the Scale row shows that one; the choice itself stays remembered,
 /// for a larger screen. See [`ui_scale_brought_down`].
-/// https://github.com/jub0t/Concat/issues/320
+/// https://github.com/jub0t/BDApps/issues/320
 pub fn apply_ui_scale(window: &slint::Window) {
     use slint::winit_030::WinitWindowAccessor;
     if ui_scale_by_environment() {
@@ -546,12 +546,12 @@ pub const MACOS: bool = cfg!(target_os = "macos");
 
 /// Set when the start found only a software adapter (Microsoft Basic
 /// Render Driver, llvmpipe) though nothing asked for one: the machine has
-/// no graphics driver Concat can draw with. A safe start's or the
+/// no graphics driver BDApps can draw with. A safe start's or the
 /// person's own CONCAT_GPU=software is not this; those have notices of
 /// their own.
 static NO_DRIVER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Whether this machine has no graphics driver Concat can use, so
+/// Whether this machine has no graphics driver BDApps can use, so
 /// everything draws on the processor (see [`select_backend`]): the window
 /// says so once at the start, with what fixes it, rather than leaving a
 /// slow editor unexplained.
@@ -677,8 +677,8 @@ pub fn select_backend(
     // decorations off is the Slint window's `no-frame` (app.slint), which
     // the winit backend re-applies after the window is made. On Wayland
     // without it GNOME's bar came back above the strip:
-    // https://github.com/jub0t/Concat/issues/97
-    // https://github.com/jub0t/Concat/issues/145
+    // https://github.com/jub0t/BDApps/issues/97
+    // https://github.com/jub0t/BDApps/issues/145
     #[cfg(target_os = "macos")]
     {
         use slint::winit_030::winit::platform::macos::WindowAttributesExtMacOS;
@@ -715,7 +715,7 @@ pub fn select_backend(
 
 /// Has macOS ask `decide` before the app is terminated: ⌘Q and the app
 /// menu's Quit, the Dock's Quit, a log-out, a restart or a shut-down. True
-/// lets it go ahead; false keeps Concat running, and a log-out or a
+/// lets it go ahead; false keeps BDApps running, and a log-out or a
 /// shut-down is called off with it, which macOS says.
 ///
 /// Those all reach `-[NSApplication terminate:]`, and the window's close
@@ -846,9 +846,9 @@ mod terminate {
 /// double-clicked build has: on Windows a GUI subsystem binary has no
 /// standard error, and the app was exiting with the reason written to
 /// nowhere. The log file is named so the reader has something to attach.
-/// https://github.com/jub0t/Concat/issues/135
+/// https://github.com/jub0t/BDApps/issues/135
 pub fn report_startup_failure(error: &str) {
-    let mut description = format!("Concat could not start.\n\n{error}");
+    let mut description = format!("BDApps could not start.\n\n{error}");
     if let Some(path) = concat_host::logs::current() {
         description.push_str(&format!("\n\nLog: {}", path.display()));
     }
@@ -964,13 +964,13 @@ pub fn pick_folder(title: &str, start: &str) -> Option<PathBuf> {
 /// Where a dialog asked to open at `wanted` opens: there when it is a
 /// folder, else the nearest folder above it, else nowhere in particular,
 /// and the system chooses. A folder that is not there yet is common: the
-/// first run's Concat folder on the desktop, made with the first project,
+/// first run's BDApps folder on the desktop, made with the first project,
 /// or a project's frames folder before its first saved frame. GNOME's
 /// portal answers one with an "Unable to find" error and the window waited
 /// on it until GNOME called it unresponsive; other systems open somewhere
 /// unrelated. A path walked up to nothing - empty, relative to a folder
 /// that is not there, on a drive not plugged in - gives none.
-/// https://github.com/jub0t/Concat/issues/331
+/// https://github.com/jub0t/BDApps/issues/331
 fn dialog_start(wanted: &Path) -> Option<&Path> {
     wanted
         .ancestors()
@@ -1095,7 +1095,7 @@ mod tests {
         std::fs::write(&file, b"x").unwrap();
 
         assert_eq!(dialog_start(&made), Some(made.as_path()));
-        assert_eq!(dialog_start(&made.join("Concat")), Some(made.as_path()));
+        assert_eq!(dialog_start(&made.join("BDApps")), Some(made.as_path()));
         assert_eq!(
             dialog_start(&made.join("not").join("yet").join("made")),
             Some(made.as_path())

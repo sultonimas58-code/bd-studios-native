@@ -55,7 +55,7 @@ use crate::dirs::AppDirs;
 
 /// The package format this build reads. Bumped when `caption.toml`
 /// changes in a way an older build could not read, so a package written
-/// for a newer Concat says so rather than loading wrong.
+/// for a newer BDApps says so rather than loading wrong.
 pub const FORMAT: u32 = 1;
 
 /// The author of the styles that ship with the app: `concat.classic`. A
@@ -162,7 +162,7 @@ impl CaptionPackage {
         };
         if file.format > FORMAT {
             return Err(fail(format!(
-                "written for a newer Concat (format {}); this one reads format {FORMAT}",
+                "written for a newer BDApps (format {}); this one reads format {FORMAT}",
                 file.format
             )));
         }
@@ -737,7 +737,7 @@ order = "shuffle"
     #[test]
     fn a_bad_package_is_refused_and_says_why() {
         let cases = [
-            ("format = 1", "format = 7", "newer Concat"),
+            ("format = 1", "format = 7", "newer BDApps"),
             ("id = \"someone.bold\"", "id = \"concat.mine\"", "ship with"),
             ("id = \"someone.bold\"", "id = \"Bold\"", "not an id"),
             (

@@ -99,7 +99,7 @@ impl Studio {
         // project is closed first, as a close would - saved, its folder let
         // go, its jobs stopped. Swapping the session alone dropped what the
         // last autosave had not written yet and kept the old folder locked
-        // against every other Concat for the rest of the run. A save that
+        // against every other BDApps for the rest of the run. A save that
         // fails keeps it open and the other one shut.
         if let Some(open) = self
             .session
@@ -242,9 +242,9 @@ impl Studio {
                     );
                 }
                 // Parts of the file this build cannot read - from a newer
-                // Concat, or damaged - are kept in it unchanged, and the
+                // BDApps, or damaged - are kept in it unchanged, and the
                 // person told once, after the other notices of this open.
-                // A project of an earlier Concat, just made into one of
+                // A project of an earlier BDApps, just made into one of
                 // this one, is said instead: its document is new, so it
                 // has nothing unread.
                 let unread = self.session.as_ref().and_then(|session| {
@@ -272,7 +272,7 @@ impl Studio {
                         self.warn(&notice);
                     }
                 }
-                // Voiceovers still recording when Concat last let this
+                // Voiceovers still recording when BDApps last let this
                 // project go without them - a crash, a quit without saving
                 // - go back in Media.
                 crate::panes::voiceover::recover_lost_takes(self, saved);
@@ -757,7 +757,7 @@ pub(super) fn unread_notice(notes: &[concat_doc::file::Note]) -> Option<String> 
 }
 
 /// What the person is told when the project opened was made with an
-/// earlier Concat: that it is one of this Concat's now, that its original
+/// earlier BDApps: that it is one of this BDApps's now, that its original
 /// file is kept in the project folder, and how many parts came over only
 /// approximately. The log lists each of those.
 pub(super) fn earlier_notice(notes: &[concat_doc::file::Note]) -> String {

@@ -3,7 +3,7 @@
 
 //! The model: what a project is made of, and the rules it keeps.
 //!
-//! A [`Model`] is the [`Schema`] of a Concat document: flat tables keyed
+//! A [`Model`] is the [`Schema`] of a BDApps document: flat tables keyed
 //! by id, a few plain values, and the rules every [`Document`] of it
 //! keeps. A [`Draft`] of it may break them for as long as it is open;
 //! its commit is refused with every [`Violation`], each naming the id at
@@ -314,7 +314,7 @@ macro_rules! model {
             $( $(#[$value_doc:meta])* $value:ident: $value_ty:ty, $value_check:path; )*
         }
     ) => {
-        /// A Concat document's tables and plain values. See [the module](self).
+        /// A BDApps document's tables and plain values. See [the module](self).
         #[derive(Clone, Default, PartialEq, Debug)]
         pub struct Model {
             $( $(#[$table_doc])* pub $table: $table_ty, )*

@@ -377,7 +377,7 @@ pub struct Preferences {
     /// System too, and stays in the file until the next pick. The window is
     /// set to the display's factor times [`Preferences::size_multiplier`] of
     /// it; see `platform::apply_ui_scale`.
-    /// https://github.com/jub0t/Concat/issues/320
+    /// https://github.com/jub0t/BDApps/issues/320
     pub ui_scale: Option<u32>,
     /// Package ids starred in the effect libraries, in no order. One list
     /// across all three shelves: a star is a fact about a package, and which
@@ -431,17 +431,17 @@ pub struct Preferences {
     /// software by itself (see `safe_start`): until another build starts,
     /// or the person turns the GPU back on. A crash that an update fixed -
     /// the stray dxcompiler.dll of #418 - or a driver that a later one did
-    /// would otherwise leave Concat on the CPU for good.
+    /// would otherwise leave BDApps on the CPU for good.
     pub software_after_crash: Option<String>,
     /// The graphics card a frame was left unfinished on - one it never
     /// finished, or a run that ended waiting for one, most likely with the
-    /// machine frozen (see `concat_host::gpu_hang`) - which keeps Concat
+    /// machine frozen (see `concat_host::gpu_hang`) - which keeps BDApps
     /// in software, every GPU left alone, until the person turns
     /// Hardware acceleration back on. Not undone by an update, as a crash while starting
     /// is: a card that hangs takes the whole machine with it, on every
     /// try (#994).
     pub gpu_hung: Option<String>,
-    /// Who was signed in to the Hub when Concat last heard: their name,
+    /// Who was signed in to the Hub when BDApps last heard: their name,
     /// their name on the Hub and their page there. Only what the account
     /// button and its menu show, so they are right before the Hub answers
     /// and with no network; the sign-in itself is in the system's store
@@ -453,7 +453,7 @@ pub struct Preferences {
     /// The magnetic timeline: a delete and a trim close the gap they would
     /// leave, on the lane they happen on. Off by default on a desk, because
     /// a gap is sometimes the point; ⇧⌫ ripples either way.
-    /// https://github.com/jub0t/Concat/issues/106
+    /// https://github.com/jub0t/BDApps/issues/106
     pub magnetic: bool,
     /// Trim follow: while a clip's edge is dragged, the playhead rides the
     /// edge, so the monitor shows the exact frame the cut lands on. Off by
@@ -477,7 +477,7 @@ pub struct Preferences {
     pub download_source: Option<String>,
     /// The base URL a custom download source appends a model's file to.
     pub download_base: Option<String>,
-    /// The Concat API on a socket while the window is open.
+    /// The BDApps API on a socket while the window is open.
     #[serde(default)]
     pub server: ServerPrefs,
     /// The look new titles start from and generated captions are set in,
@@ -738,7 +738,7 @@ impl Preferences {
     /// Remembers the folder `project`, a project just made, went in: its
     /// parent, made absolute against the folder this run works in, which is
     /// what a relative path was made against - remembered as typed, it
-    /// meant another folder when Concat was started from elsewhere. Whether
+    /// meant another folder when BDApps was started from elsewhere. Whether
     /// that changed anything and wants saving.
     pub fn remember_project_folder(&mut self, project: &Path) -> bool {
         let Some(folder) = std::path::absolute(project)
@@ -771,7 +771,7 @@ impl Preferences {
         self.magnetic = on;
     }
 
-    /// Who was signed in to the Hub when Concat last heard, as far as the
+    /// Who was signed in to the Hub when BDApps last heard, as far as the
     /// account button needs.
     pub fn hub_person(&self) -> Option<concat_host::account::Person> {
         let name = self.hub_name.clone()?;

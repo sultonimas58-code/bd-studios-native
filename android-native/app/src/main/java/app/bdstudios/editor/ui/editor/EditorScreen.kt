@@ -108,10 +108,10 @@ import app.bdstudios.editor.ui.theme.Spacing
 import kotlinx.coroutines.delay
 
 /** Which row of tools shows when nothing is selected. */
-private enum class Menu { Root, Audio, Text }
+internal enum class Menu { Root, Audio, Text }
 
 /** A tool's options, open above the toolbar. */
-private enum class Panel { Speed, Volume, Opacity, Fade, Crop, Mask, Animation, TextNew, TextEdit, Effects, Filters, Transitions, Aspect, Background, Captions, Speech, Voiceover, Stickers, Cover }
+internal enum class Panel { Speed, Volume, Opacity, Fade, Crop, Mask, Animation, TextNew, TextEdit, Effects, Filters, Transitions, Aspect, Background, Captions, Speech, Voiceover, Stickers, Cover, BdFilter, BdWatermark, BdAi }
 
 /** The panels that belong to the selected clip, closed when it is let go. */
 private val CLIP_PANELS = setOf(Panel.Speed, Panel.Volume, Panel.Opacity, Panel.Fade, Panel.Crop, Panel.Mask, Panel.Animation, Panel.TextEdit, Panel.Effects, Panel.Filters)
@@ -252,7 +252,7 @@ fun EditorScreen(path: String, session: Int, onClosed: () -> Unit, startTool: St
             typing = imeVisible,
             panelOpen = panel != null,
             top = {
-                TopBar(
+                BdTopBar(
                 name = view?.name ?: "",
                 resolution = view?.let { resolutionLabel(it) } ?: "",
                 canExport = view != null && view.clips.isNotEmpty(),
@@ -399,6 +399,12 @@ fun EditorScreen(path: String, session: Int, onClosed: () -> Unit, startTool: St
                                     catalogueAdjust = false
                                     catalogueShelf = Shelf.Filters
                                 }, onClose = close)
+                                Panel.BdFilter -> BdFilterPanel(model, catalogue, onMore = {
+                                    catalogueAdjust = false
+                                    catalogueShelf = Shelf.Filters
+                                }, onClose = close)
+                                Panel.BdWatermark -> BdWatermarkPanel(model, close)
+                                Panel.BdAi -> BdAiPanel(onPick = { panel = it }, onClose = close)
                                 Panel.Transitions -> PackagePanel(Shelf.Transitions, catalogue, model, onMore = {
                                     catalogueAdjust = false
                                     catalogueShelf = Shelf.Transitions
@@ -584,6 +590,56 @@ private fun resolutionLabel(view: ProjectView): String = when (minOf(view.width,
     else -> "${minOf(view.width, view.height)}P"
 }
 
+/** BD's header: "Kembali", the project's name (a tap renames), and the red Ekspor pill. */
+@Composable
+private fun BdTopBar(
+    name: String,
+    resolution: String,
+    canExport: Boolean,
+    onClose: () -> Unit,
+    onRename: () -> Unit,
+    onExport: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().height(Dimens.topBar).padding(horizontal = Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.clip(RoundedCornerShape(50)).clickable(onClickLabel = stringResource(R.string.phoneCommon_back), onClick = onClose)
+                .padding(start = 4.dp, end = Spacing.sm, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ConcatIcon(ConcatIcons.ChevronLeft, size = 22.dp, tint = ConcatColors.fg)
+            Text("Kembali", style = ConcatType.label.copy(fontSize = 14.sp), color = ConcatColors.fg)
+        }
+        Box(
+            Modifier.weight(1f).fillMaxHeight().clickable(onClickLabel = stringResource(R.string.phoneCommon_rename), onClick = onRename),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                name, style = ConcatType.title.copy(fontSize = 16.sp), color = ConcatColors.fg, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = Spacing.xs),
+            )
+        }
+        if (resolution.isNotEmpty()) {
+            Text(
+                resolution, style = ConcatType.badge.copy(fontSize = 11.sp), color = ConcatColors.fgMuted,
+                modifier = Modifier.padding(end = Spacing.sm).clip(RoundedCornerShape(50)).border(1.dp, ConcatColors.lineStrong, RoundedCornerShape(50))
+                    .clickable(onClickLabel = stringResource(R.string.phoneEditor_exportSettings), onClick = onExport).padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+        }
+        val red = if (canExport) ConcatColors.exportRed else ConcatColors.exportRed.copy(alpha = 0.4f)
+        Row(
+            Modifier.clip(RoundedCornerShape(50)).background(red)
+                .clickable(enabled = canExport, onClickLabel = stringResource(R.string.common_export), onClick = onExport)
+                .padding(horizontal = 18.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.common_export), style = ConcatType.label.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
+        }
+    }
+}
+
 @Composable
 private fun TopBar(
     name: String,
@@ -722,30 +778,42 @@ private fun toolsFor(selected: Clip?, menu: Menu, mainTrackId: String?, panel: P
     fun open(which: Panel) = { a.openPanel(which) }
     if (selected == null) {
         return when (menu) {
-            Menu.Root -> listOf(
-                Tool(ConcatIcons.Razor, stringResource(R.string.titleBar_edit), onClick = a.selectMain),
-                Tool(ConcatIcons.Music, stringResource(R.string.common_audio)) { a.setMenu(Menu.Audio) },
-                Tool(ConcatIcons.TextMark, stringResource(R.string.common_text)) { a.setMenu(Menu.Text) },
-                Tool(ConcatIcons.Sticker, stringResource(R.string.mediaPane_stickers), active = panel == Panel.Stickers, onClick = open(Panel.Stickers)),
-                Tool(ConcatIcons.Image, stringResource(R.string.phoneEditor_overlay), onClick = a.addOverlay),
-                Tool(ConcatIcons.Sparkle, stringResource(R.string.common_effects), active = panel == Panel.Effects) {
-                    a.selectMain()
-                    a.openPanel(Panel.Effects)
-                },
-                Tool(ConcatIcons.Filter, stringResource(R.string.mediaPane_filters), active = panel == Panel.Filters) {
-                    a.selectMain()
-                    a.openPanel(Panel.Filters)
-                },
-                Tool(ConcatIcons.Rows, stringResource(R.string.captions_captions), active = panel == Panel.Captions, onClick = open(Panel.Captions)),
-                Tool(ConcatIcons.Transition, stringResource(R.string.mediaPane_transitions), active = panel == Panel.Transitions, onClick = open(Panel.Transitions)),
-                Tool(ConcatIcons.Fit, stringResource(R.string.phoneEditor_aspect), active = panel == Panel.Aspect, onClick = open(Panel.Aspect)),
-                Tool(ConcatIcons.Slot, stringResource(R.string.clipInspector_background), active = panel == Panel.Background, onClick = open(Panel.Background)),
-                Tool(ConcatIcons.Sliders, stringResource(R.string.common_adjust)) {
-                    a.selectMain()
-                    a.catalogue(Shelf.Effects, true)
-                },
-                Tool(ConcatIcons.Import, stringResource(R.string.common_media), onClick = a.addMedia),
-            )
+            Menu.Root -> {
+                // BD's own dock, on the engine's tools. Those that work on a
+                // clip pick the one under the playhead first.
+                fun onMain(which: Panel) = { a.selectMain(); a.openPanel(which) }
+                listOf(
+                    Tool(ConcatIcons.Razor, "Trim", onClick = a.selectMain),
+                    Tool(ConcatIcons.Music, "Musik") { a.setMenu(Menu.Audio) },
+                    Tool(ConcatIcons.Filter, "Filter", active = panel == Panel.BdFilter || panel == Panel.Filters, onClick = onMain(Panel.BdFilter)),
+                    Tool(ConcatIcons.Sparkle, "Animasi", active = panel == Panel.Animation || panel == Panel.Effects, onClick = onMain(Panel.Effects)),
+                    Tool(ConcatIcons.TextMark, "Teks") { a.setMenu(Menu.Text) },
+                    Tool(ConcatIcons.Stamp, "Watermark", active = panel == Panel.BdWatermark, onClick = open(Panel.BdWatermark)),
+                    Tool(ConcatIcons.Image, "Overlay", onClick = a.addOverlay),
+                    Tool(ConcatIcons.SpeedConstant, "Kecepatan", active = panel == Panel.Speed, onClick = onMain(Panel.Speed)),
+                    Tool(ConcatIcons.Rows, "Subtitle", active = panel == Panel.Captions, onClick = open(Panel.Captions)),
+                    Tool(ConcatIcons.Wand, "AI Lokal", active = panel == Panel.BdAi, onClick = open(Panel.BdAi)),
+                    Tool(ConcatIcons.Fit, "Rasio", active = panel == Panel.Aspect, onClick = open(Panel.Aspect)),
+                    Tool(ConcatIcons.Slot, "Latar belakang", active = panel == Panel.Background, onClick = open(Panel.Background)),
+                    Tool(ConcatIcons.Volume, "Volume", active = panel == Panel.Volume, onClick = onMain(Panel.Volume)),
+                    Tool(ConcatIcons.Reverse, "Playback", onClick = {
+                        val clip = a.view?.clip(a.model.ui.value.selected) ?: a.view?.clips?.firstOrNull { it.trackId == mainTrackId && it.kind == ClipKind.Video }
+                        if (clip == null) a.selectMain() else { a.model.select(clip.id); a.model.reverse() }
+                    }),
+                    Tool(ConcatIcons.FlipH, "Mirror", onClick = {
+                        val clip = a.view?.clips?.firstOrNull { it.id == a.model.ui.value.selected }
+                        if (clip == null) a.selectMain() else a.model.flip()
+                    }),
+                    Tool(ConcatIcons.Frame, "Potong", active = panel == Panel.Crop, onClick = onMain(Panel.Crop)),
+                    Tool(ConcatIcons.Transition, stringResource(R.string.mediaPane_transitions), active = panel == Panel.Transitions, onClick = open(Panel.Transitions)),
+                    Tool(ConcatIcons.Sticker, stringResource(R.string.mediaPane_stickers), active = panel == Panel.Stickers, onClick = open(Panel.Stickers)),
+                    Tool(ConcatIcons.Sliders, stringResource(R.string.common_adjust)) {
+                        a.selectMain()
+                        a.catalogue(Shelf.Effects, true)
+                    },
+                    Tool(ConcatIcons.Import, stringResource(R.string.common_media), onClick = a.addMedia),
+                )
+            }
             Menu.Audio -> listOf(
                 Tool(ConcatIcons.ChevronLeft, "") { a.setMenu(Menu.Root) },
                 Tool(ConcatIcons.Import, stringResource(R.string.sounds_sounds), onClick = a.addAudio),

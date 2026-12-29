@@ -101,7 +101,7 @@ pub enum SettingsMsg {
     ModelRemove(String),
     /// A failed download's way round: open the model's first source in
     /// the browser, which the network may let through where it did not
-    /// let Concat ...
+    /// let BDApps ...
     ModelOpenLink(String),
     /// ... and install the file that browser saved, once it is picked.
     ModelChooseFile(String),
@@ -702,13 +702,13 @@ impl SettingsPane {
                 match result {
                     Ok(Installed::InstallerRunning) => {
                         log::info!(
-                            "update: the installer for {version} is running · Concat closes for it"
+                            "update: the installer for {version} is running · BDApps closes for it"
                         );
                         studio.notify(&tf("settings.installerOpened", &[&version]), false);
                         quit_for_switch("for an update", || {});
                     }
                     Ok(Installed::Replaced) => {
-                        log::info!("update: {version} is in place · Concat starts it");
+                        log::info!("update: {version} is in place · BDApps starts it");
                         studio.notify(&tf("settings.versionInstalled", &[&version]), false);
                         quit_for_switch("for an update", move || {
                             if let Err(error) = updates::relaunch() {
@@ -1384,23 +1384,23 @@ fn fixed_note(why: Fixed) -> String {
     }
 }
 
-/// Saves, quits and starts Concat again on `project`; see
+/// Saves, quits and starts BDApps again on `project`; see
 /// `updates::restart`. A save that fails keeps the window, as any close.
 pub(crate) fn restart(project: Option<std::path::PathBuf>) {
     quit_for_switch("restarting for a setting", move || {
         if let Err(error) = updates::restart(project.as_deref()) {
             log::warn!(
-                "close: wanted Concat started again after this one closes, and could not arrange it: {error}; start it by hand"
+                "close: wanted BDApps started again after this one closes, and could not arrange it: {error}; start it by hand"
             );
         }
     });
 }
 
-/// Closes the window to make way for another start of Concat - `how`, as
+/// Closes the window to make way for another start of BDApps - `how`, as
 /// [`crate::closing`] says it - and runs `after` once the project is saved.
 ///
 /// On a turn of the window's own, with the studio free: the message that
-/// asks for it is still being handled. The next Concat starts - or the
+/// asks for it is still being handled. The next BDApps starts - or the
 /// installer is left to finish - only once the save landed; one that
 /// failed keeps this window, offering to quit without saving.
 fn quit_for_switch(how: &'static str, after: impl FnOnce() + Send + 'static) {
@@ -1427,7 +1427,7 @@ fn quit_for_switch(how: &'static str, after: impl FnOnce() + Send + 'static) {
 /// library hands it out through its hasher's seed, spelled in hex.
 /// The log level row's choices, in the order the sheet lists them:
 /// errors only, warnings, normal, debug, everything.
-/// https://github.com/jub0t/Concat/issues/223
+/// https://github.com/jub0t/BDApps/issues/223
 /// [`LOG_LEVELS`] as the sheet names them, for the log's line.
 const LOG_LEVEL_NAMES: [&str; 5] = ["Errors only", "Warnings", "Normal", "Debug", "Everything"];
 
@@ -1435,7 +1435,7 @@ const LOG_LEVEL_NAMES: [&str; 5] = ["Errors only", "Warnings", "Normal", "Debug"
 /// [`SourcePreference::ALL`]'s order, for the log's line.
 const DOWNLOAD_SOURCE_NAMES: [&str; 5] = [
     "Automatic",
-    "Concat's mirror",
+    "BDApps's mirror",
     "hf-mirror.com",
     "Original source",
     "Custom URL",

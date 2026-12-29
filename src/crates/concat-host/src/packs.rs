@@ -1265,7 +1265,7 @@ mod tests {
         serde_json::json!({
             "format": 2,
             "slug": "concat-library",
-            "name": "Concat Library",
+            "name": "BDApps Library",
             "version": "1",
             "packages": packages,
             "fonts": fonts,

@@ -3,7 +3,7 @@
 
 //! One place a model is opened for inference.
 //!
-//! Every network Concat runs on ONNX Runtime wants the same four things:
+//! Every network BDApps runs on ONNX Runtime wants the same four things:
 //!
 //! - **The machine's accelerator ahead of its CPU.** DirectML on Windows,
 //!   CoreML on a Mac, NNAPI on Android, and the CPU provider behind each,
@@ -106,7 +106,7 @@ pub fn accelerator() -> Option<Provider> {
         if !cfg!(target_os = "android")
             && std::env::var("CONCAT_GPU").is_ok_and(|v| v.trim().eq_ignore_ascii_case("software"))
         {
-            log::info!("infer: Concat draws in software; models run on the CPU");
+            log::info!("infer: BDApps draws in software; models run on the CPU");
             return None;
         }
         let found = platform_accelerator();

@@ -69,8 +69,8 @@ impl std::fmt::Display for LockError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             LockError::Held(owner) => match owner.pid {
-                Some(pid) => write!(f, "open in another Concat (process {pid})"),
-                None => f.write_str("open in another Concat"),
+                Some(pid) => write!(f, "open in another BDApps (process {pid})"),
+                None => f.write_str("open in another BDApps"),
             },
             LockError::Io(why) => f.write_str(why),
         }
@@ -324,7 +324,7 @@ mod tests {
         drop(lock);
     }
 
-    /// A project someone sent, with links where Concat keeps its files: what
+    /// A project someone sent, with links where BDApps keeps its files: what
     /// they lead to is not written, and the project's own files stay.
     #[cfg(unix)]
     #[test]
@@ -346,7 +346,7 @@ mod tests {
         for link in &planted {
             symlink(&victim, link).expect("a link");
         }
-        // The person's own link, to footage, is not Concat's to touch.
+        // The person's own link, to footage, is not BDApps's to touch.
         symlink(&victim, project.join("footage.mp4")).expect("a link");
 
         let held = ProjectLock::acquire(&project, "window").expect("taken");

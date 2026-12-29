@@ -16,7 +16,7 @@
 //! started. Not only while starting: a driver that dies on the fifth
 //! frame of a project is as bad as one that dies on the first.
 //!
-//! The step is kept for this build of Concat on this system. A new build,
+//! The step is kept for this build of BDApps on this system. A new build,
 //! or the phone's own update, tries the GPU again: a driver an update fixed
 //! should not leave a phone drawing slowly for good.
 
@@ -147,7 +147,7 @@ pub(crate) fn start(data: &Path) -> u8 {
     };
     if settled.rung > before {
         log::warn!(
-            "gpu guard: the last run crashed in the phone's graphics driver ({}); this phone draws with {how} until Concat or the phone updates",
+            "gpu guard: the last run crashed in the phone's graphics driver ({}); this phone draws with {how} until BDApps or the phone updates",
             crash.as_deref().and_then(crashed_in).unwrap_or("?")
         );
     } else if settled.rung > 0 {
@@ -216,7 +216,7 @@ mod tests {
         let path = dir.join("gpu-guard");
         let kept = Kept {
             rung: 1,
-            holds_for: "Concat 0.2.14 · Android 13".to_owned(),
+            holds_for: "BDApps 0.2.14 · Android 13".to_owned(),
         };
         kept.write(&path);
         assert_eq!(Kept::read(&path), kept);

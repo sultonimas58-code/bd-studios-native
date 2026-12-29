@@ -18,7 +18,7 @@ use crate::message::{
     Started, VersionInfo, Written,
 };
 
-/// Where the published document lives: the website (ConcatApp/website)
+/// Where the published document lives: the website (BDAppsApp/website)
 /// serves each release's copy at this path.
 const ID: &str = "https://concatapp.com/concat-api.schema.json";
 
@@ -45,7 +45,7 @@ pub fn contract_schema() -> Value {
     json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$id": ID,
-        "title": "Concat API",
+        "title": "BDApps API",
         "apiVersion": API_VERSION,
         "concat": env!("CARGO_PKG_VERSION"),
         "request": request,

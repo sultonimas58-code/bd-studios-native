@@ -36,7 +36,7 @@ class ConcatApplication : Application() {
     val media: MediaCache by lazy { MediaCache(api, scope) }
 
     /**
-     * Where new projects are made: "Concat" in the app's folder on shared
+     * Where new projects are made: "BDApps" in the app's folder on shared
      * storage, which the phone's file manager shows, as the Slint app made
      * them; the private files folder on a phone without one.
      */

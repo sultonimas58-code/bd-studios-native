@@ -577,7 +577,7 @@ pub struct ExportRequest {
     /// The levels the file is written in and tagged with, by name:
     /// "limited" (16-235, what every player expects) or "full" (0-255).
     /// Limited when a request does not say.
-    /// https://github.com/jub0t/Concat/issues/103
+    /// https://github.com/jub0t/BDApps/issues/103
     #[serde(default, deserialize_with = "range_by_name")]
     pub color_range: concat_media::ColorRange,
     /// What the timeline is output in. SDR when a request does not say.
@@ -1951,7 +1951,7 @@ fn drawn_on<T>(
     if strict && left_out {
         return Err(
             "this frame has effects or HDR that cannot be drawn now: the graphics \
-             device was lost, and previews are drawn on the CPU without them until Concat \
+             device was lost, and previews are drawn on the CPU without them until BDApps \
              restarts"
                 .to_owned(),
         );
@@ -3156,7 +3156,7 @@ impl Device<'_> {
         if self.compositor.left_out() {
             if *self.losses == 0 {
                 return Err(format!(
-                    "Concat draws in software, with no GPU, and the frame at {:.3}s has effects \
+                    "BDApps draws in software, with no GPU, and the frame at {:.3}s has effects \
                      or HDR that only the GPU draws; the export stops rather than write it \
                      without them. Hardware acceleration in Settings > General exports it",
                     time.as_f64()
@@ -5233,7 +5233,7 @@ mod tests {
         footage.path = source.to_string_lossy().into_owned();
         footage.media_width = Some(64);
         footage.media_height = Some(64);
-        let nested = root.join("Movies").join("Concat");
+        let nested = root.join("Movies").join("BDApps");
         let request = ExportRequest {
             canvas: [0, 0, 0, 255],
             output: nested.join("out.mp4").to_string_lossy().into_owned(),

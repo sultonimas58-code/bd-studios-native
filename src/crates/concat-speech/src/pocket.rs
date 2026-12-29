@@ -30,7 +30,7 @@
 //! others when a read in them first needs them. Each file lands in a
 //! `.part` and is renamed whole.
 //!
-//! Every voice is a recording: Concat's stock readers are the same
+//! Every voice is a recording: BDApps's stock readers are the same
 //! public-domain LibriVox readings the studio voice uses, so the two
 //! models share one cast; a recording of the person's choosing is read
 //! the same way.
@@ -76,7 +76,7 @@ pub const FIRST: &str = "en";
 
 /// One file of a language's bundle.
 struct File {
-    /// What it is called on Concat's mirror.
+    /// What it is called on BDApps's mirror.
     id: &'static str,
     /// Where it lives under the model's folder.
     local: &'static str,

@@ -108,7 +108,7 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         }
         let served = concat_mcp::run(mode).map_err(|error| {
-            log::error!("api: the MCP server for an agent stopped: {error}; Concat exits");
+            log::error!("api: the MCP server for an agent stopped: {error}; BDApps exits");
             slint::PlatformError::Other(error)
         });
         log::logger().flush();
@@ -119,7 +119,7 @@ fn main() -> Result<(), slint::PlatformError> {
     concat::open_logging(None);
     // A failure here is the one this binary would otherwise swallow: with
     // no console, the runtime's "Error: ..." on standard error is lost.
-    // https://github.com/jub0t/Concat/issues/135
+    // https://github.com/jub0t/BDApps/issues/135
     let launch = launch
         .map_err(slint::PlatformError::Other)
         .inspect_err(concat::report_startup_failure)?;

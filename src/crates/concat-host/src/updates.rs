@@ -45,7 +45,7 @@ pub const FIRST_SWITCHABLE: Version = Version::new(0, 2, 5);
 
 /// GitHub's list of the repository's releases, newest first. A hundred
 /// covers years of releases at this pace.
-const RELEASES_URL: &str = "https://api.github.com/repos/jub0t/Concat/releases?per_page=100";
+const RELEASES_URL: &str = "https://api.github.com/repos/jub0t/BDApps/releases?per_page=100";
 
 /// A release's number: `0.2.5`. A tag carries a `v` in front of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -205,9 +205,9 @@ pub fn standing(current: Version, releases: &[Release]) -> Standing {
 pub enum PackageKind {
     /// A macOS disk image with the app in it.
     Dmg,
-    /// The Windows installer, `Concat-<version>-windows-<arch>-setup.exe`.
+    /// The Windows installer, `BDApps-<version>-windows-<arch>-setup.exe`.
     Setup,
-    /// The Windows Installer package, `Concat-<version>-windows-<arch>.msi`:
+    /// The Windows Installer package, `BDApps-<version>-windows-<arch>.msi`:
     /// the per-machine install an administrator deploys.
     Msi,
     /// A Linux AppImage: one file, started where it lies.
@@ -364,7 +364,7 @@ fn rpm_has_concat() -> bool {
 /// hash to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Package {
-    /// Its file name, `Concat-0.2.5-macos-arm64.dmg`.
+    /// Its file name, `BDApps-0.2.5-macos-arm64.dmg`.
     pub file: String,
     /// Where to fetch it.
     pub url: String,
@@ -645,7 +645,7 @@ pub fn relaunch() -> Result<(), String> {
 /// read only at launch - drawing on the GPU or in software - takes hold.
 /// The caller saves, closes the project and quits; the new process opens
 /// it once this one has let go of its lock. A Mac's app is started from
-/// its bundle, so the Dock shows the one Concat; a build from the tree,
+/// its bundle, so the Dock shows the one BDApps; a build from the tree,
 /// Linux and Windows start the executable itself. Nothing on a phone.
 pub fn restart(project: Option<&Path>) -> Result<(), String> {
     if cfg!(target_os = "android") {
@@ -705,7 +705,7 @@ fn run(command: &mut Command) -> Result<(), String> {
 static SOFTWARE_BY_US: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Draws in software from here on, in this process and the workers it
-/// starts, by the environment they all read. A Concat started again by
+/// starts, by the environment they all read. A BDApps started again by
 /// this one does not take it over: the switch that turns the GPU back on
 /// asks for a restart, and the new window came up in software all the same.
 ///
@@ -745,7 +745,7 @@ fn detach(command: &mut Command) -> Result<(), String> {
 /// One GET, read whole as text. GitHub wants a user agent and says so with
 /// a 403 otherwise.
 fn get_text(url: &str) -> Result<String, String> {
-    let agent = format!("Concat/{}", Version::current());
+    let agent = format!("BDApps/{}", Version::current());
     let response = crate::net::get(
         url,
         std::time::Duration::from_secs(20),
@@ -791,7 +791,7 @@ fn get_text(url: &str) -> Result<String, String> {
 mod tests {
     use super::*;
 
-    /// Software chosen by this run is this run's: the Concat it starts next
+    /// Software chosen by this run is this run's: the BDApps it starts next
     /// reads the setting afresh.
     #[test]
     fn a_restart_does_not_inherit_software_drawing() {
@@ -867,10 +867,10 @@ mod tests {
     const MANIFEST: &str = r#"{
         "schema": 2, "version": "0.2.6", "tag": "v0.2.6",
         "binaries": {
-            "macos": {"arm64": {"dmg": {"file": "Concat-0.2.6-macos-arm64.dmg", "url": "https://example.test/arm64.dmg", "bytes": 59456586, "sha256": "26cc"}}},
-            "linux": {"x86_64": {"appimage": {"file": "Concat-0.2.6-linux-x86_64.AppImage", "url": "https://example.test/x.AppImage", "bytes": 1, "sha256": "5c75"},
+            "macos": {"arm64": {"dmg": {"file": "BDApps-0.2.6-macos-arm64.dmg", "url": "https://example.test/arm64.dmg", "bytes": 59456586, "sha256": "26cc"}}},
+            "linux": {"x86_64": {"appimage": {"file": "BDApps-0.2.6-linux-x86_64.AppImage", "url": "https://example.test/x.AppImage", "bytes": 1, "sha256": "5c75"},
                                  "deb": {"file": "../evil.deb", "url": "https://example.test/evil", "bytes": 1, "sha256": "00"}}},
-            "windows": {"aarch64": {"setup": {"file": "Concat-0.2.6-windows-aarch64-setup.exe", "url": "https://example.test/setup.exe", "sha256": "7042"}}}
+            "windows": {"aarch64": {"setup": {"file": "BDApps-0.2.6-windows-aarch64-setup.exe", "url": "https://example.test/setup.exe", "sha256": "7042"}}}
         }
     }"#;
 
@@ -878,7 +878,7 @@ mod tests {
     fn the_package_is_found_by_platform_architecture_and_kind() {
         let mac =
             package_from_manifest(MANIFEST, "macos", "aarch64", PackageKind::Dmg).expect("a Mac's");
-        assert_eq!(mac.file, "Concat-0.2.6-macos-arm64.dmg");
+        assert_eq!(mac.file, "BDApps-0.2.6-macos-arm64.dmg");
         assert_eq!(mac.bytes, 59456586);
         assert_eq!(mac.sha256, "26cc");
         let appimage = package_from_manifest(MANIFEST, "linux", "x86_64", PackageKind::AppImage)
@@ -949,10 +949,10 @@ mod tests {
             Err(Fixed::NotFromPackage)
         );
         assert!(in_windows_apps(Path::new(
-            "C:/Program Files/WindowsApps/jub0t.Concat_1.2.15.0_x64__abc"
+            "C:/Program Files/WindowsApps/jub0t.BDApps_1.2.15.0_x64__abc"
         )));
-        assert!(in_windows_apps(Path::new("D:/windowsapps/Concat")));
-        assert!(!in_windows_apps(Path::new("C:/Program Files/Concat")));
+        assert!(in_windows_apps(Path::new("D:/windowsapps/BDApps")));
+        assert!(!in_windows_apps(Path::new("C:/Program Files/BDApps")));
         for kind in [
             PackageKind::Dmg,
             PackageKind::Setup,
@@ -966,7 +966,7 @@ mod tests {
         }
         assert_eq!(
             manifest_url("v0.2.6"),
-            "https://github.com/jub0t/Concat/releases/download/v0.2.6/manifest.json"
+            "https://github.com/jub0t/BDApps/releases/download/v0.2.6/manifest.json"
         );
     }
 

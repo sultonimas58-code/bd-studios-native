@@ -134,7 +134,7 @@ impl Studio {
         // Then pulled along each axis, as the compositor pulls it - a
         // picture, that is. A title's box is its style's, and the compositor
         // never stretches one; see titles.rs.
-        // https://github.com/jub0t/Concat/issues/119
+        // https://github.com/jub0t/BDApps/issues/119
         let (w, h) = if kind == Kind::Text {
             (w, h)
         } else {
@@ -731,7 +731,7 @@ impl Studio {
             }
         } else if (grip == 5 || grip == 7) && kind == Kind::Text {
             // And the top and bottom grips size its box, never its glyphs.
-            // https://github.com/jub0t/Concat/issues/119
+            // https://github.com/jub0t/BDApps/issues/119
             Gesture::TextHeight {
                 clip: id.to_owned(),
                 centre,
@@ -1246,7 +1246,7 @@ impl Studio {
             // its constant, so the keys the gesture put on the echo have to
             // be committed too, or the picture snaps back to the ride the
             // document still holds.
-            // https://github.com/jub0t/Concat/issues/228
+            // https://github.com/jub0t/BDApps/issues/228
             commands.extend(key_commands(item, before, after));
             // A crop from the monitor, beside the scale and the place
             // that hold the rest of the picture where it was.

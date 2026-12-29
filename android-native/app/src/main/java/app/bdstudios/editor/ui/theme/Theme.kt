@@ -13,7 +13,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -25,34 +28,81 @@ import app.bdstudios.editor.R
 import app.bdstudios.editor.api.ClipKind
 
 /*
- * Concat's identity on the phone: the desktop's dark theme
+ * BDApps's identity on the phone: the desktop's dark theme
  * (src/crates/concat/ui/theme/dark.slint) as Compose tokens. One accent,
  * lime, for every primary action, the selection and the playhead.
  */
 
-/** Surfaces, text, accent and status: dark.slint's values. */
+/** One BD Studios palette: BD Apps' dark and light theme (globals.css). */
+data class BdPalette(
+    val page: Color, val launchPanel: Color, val launchRaised: Color, val launchField: Color, val fieldActive: Color,
+    val panel: Color, val raised: Color, val well: Color, val line: Color, val lineStrong: Color,
+    val fg: Color, val fgMuted: Color, val fgDim: Color, val fgHot: Color,
+    val accent: Color, val accentHover: Color, val accentSoft: Color, val onAccent: Color,
+)
+
+val BdDarkPalette = BdPalette(
+    page = Color(0xFF0A0A0A), launchPanel = Color(0xFF111215), launchRaised = Color(0xFF1A1C20),
+    launchField = Color(0xFF202228), fieldActive = Color(0xFF2C2F36),
+    panel = Color(0xFF111215), raised = Color(0xFF1A1C20), well = Color(0xFF141518),
+    line = Color(0xFF25272C), lineStrong = Color(0xFF3A3D44),
+    fg = Color(0xFFF5F5F3), fgMuted = Color(0xFF9C9D9C), fgDim = Color(0xFF6B6865), fgHot = Color(0xFFFFFFFF),
+    accent = Color(0xFF7C3AED), accentHover = Color(0xFF8B5CF6), accentSoft = Color(0x2E7C3AED), onAccent = Color(0xFFFFFFFF),
+)
+
+val BdLightPalette = BdPalette(
+    page = Color(0xFFF5F5F3), launchPanel = Color(0xFFFAFAF8), launchRaised = Color(0xFFECEBE7),
+    launchField = Color(0xFFECEBE7), fieldActive = Color(0xFFE2E0DA),
+    panel = Color(0xFFFAFAF8), raised = Color(0xFFECEBE7), well = Color(0xFFF0EFEB),
+    line = Color(0xFFDEDCD6), lineStrong = Color(0xFF8A8682),
+    fg = Color(0xFF121211), fgMuted = Color(0xFF535352), fgDim = Color(0xFF6B6865), fgHot = Color(0xFF000000),
+    accent = Color(0xFF6D28D9), accentHover = Color(0xFF5B21B6), accentSoft = Color(0x1A6D28D9), onAccent = Color(0xFFFFFFFF),
+)
+
+/** BD Apps' theme, picked in Settings; dark unless the user picked light. */
+object BdTheme {
+    private const val PREFS = "app.bdstudios.theme"
+    private const val KEY = "light"
+    var palette by androidx.compose.runtime.mutableStateOf(BdDarkPalette)
+        private set
+    val light get() = palette === BdLightPalette
+
+    fun load(context: android.content.Context) {
+        palette = if (context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getBoolean(KEY, false)) BdLightPalette else BdDarkPalette
+    }
+
+    fun set(context: android.content.Context, light: Boolean) {
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putBoolean(KEY, light).apply()
+        palette = if (light) BdLightPalette else BdDarkPalette
+    }
+}
+
+/** Surfaces, text, accent and status, from the BD palette in force. */
 object ConcatColors {
-    val page = Color(0xFF0A0A0A)
-    val launchPanel = Color(0xFF161619)
-    val launchRaised = Color(0xFF1E1E22)
-    val launchField = Color(0xFF26262B)
-    val fieldActive = Color(0xFF313138)
-    val panel = Color(0xFF111215)
-    val raised = Color(0xFF1A1C20)
-    val well = Color(0xFF19191B)
-    val line = Color(0x1AFFFFFF)
-    val lineStrong = Color(0x33FFFFFF)
+    val page get() = BdTheme.palette.page
+    val launchPanel get() = BdTheme.palette.launchPanel
+    val launchRaised get() = BdTheme.palette.launchRaised
+    val launchField get() = BdTheme.palette.launchField
+    val fieldActive get() = BdTheme.palette.fieldActive
+    val panel get() = BdTheme.palette.panel
+    val raised get() = BdTheme.palette.raised
+    val well get() = BdTheme.palette.well
+    val line get() = BdTheme.palette.line
+    val lineStrong get() = BdTheme.palette.lineStrong
 
-    val fg = Color(0xFFF5F5F7)
-    val fgMuted = Color(0xFFA1A1A6)
-    val fgDim = Color(0xFF6E6E73)
-    val fgHot = Color(0xFFFFFFFF)
+    val fg get() = BdTheme.palette.fg
+    val fgMuted get() = BdTheme.palette.fgMuted
+    val fgDim get() = BdTheme.palette.fgDim
+    val fgHot get() = BdTheme.palette.fgHot
 
-    val accent = Color(0xFF7C3AED)
-    val accentHover = Color(0xFF8B5CF6)
-    val accentSoft = Color(0x337C3AED)
-    /** Ink on the accent: text and icons on a lime button. */
-    val onAccent = Color(0xFFFFFFFF)
+    val accent get() = BdTheme.palette.accent
+    val accentHover get() = BdTheme.palette.accentHover
+    val accentSoft get() = BdTheme.palette.accentSoft
+    val onAccent get() = BdTheme.palette.onAccent
+
+    /** BD Apps' red: the editor's Ekspor button. */
+    val exportRed = Color(0xFFF23945)
+    val exportRedHover = Color(0xFFFF4D58)
 
     val green = Color(0xFF30D158)
     val warn = Color(0xFFFFB340)
@@ -193,32 +243,57 @@ private val shapes = Shapes(
 
 @Composable
 fun ConcatTheme(content: @Composable () -> Unit) {
+    val scheme = if (BdTheme.light) lightColorScheme(
+        primary = ConcatColors.accent,
+        onPrimary = ConcatColors.onAccent,
+        primaryContainer = ConcatColors.accentSoft,
+        onPrimaryContainer = ConcatColors.accent,
+        secondary = ConcatColors.accent,
+        onSecondary = ConcatColors.onAccent,
+        secondaryContainer = ConcatColors.raised,
+        onSecondaryContainer = ConcatColors.fg,
+        tertiary = ConcatColors.accent,
+        background = ConcatColors.page,
+        onBackground = ConcatColors.fg,
+        surface = ConcatColors.launchPanel,
+        onSurface = ConcatColors.fg,
+        surfaceVariant = ConcatColors.raised,
+        onSurfaceVariant = ConcatColors.fgMuted,
+        surfaceContainerLowest = ConcatColors.page,
+        surfaceContainerLow = ConcatColors.launchPanel,
+        surfaceContainer = ConcatColors.panel,
+        surfaceContainerHigh = ConcatColors.launchRaised,
+        surfaceContainerHighest = ConcatColors.raised,
+        outline = ConcatColors.lineStrong,
+        outlineVariant = ConcatColors.line,
+        error = ConcatColors.danger,
+    ) else darkColorScheme(
+        primary = ConcatColors.accent,
+        onPrimary = ConcatColors.onAccent,
+        primaryContainer = ConcatColors.accentSoft,
+        onPrimaryContainer = ConcatColors.accent,
+        secondary = ConcatColors.accent,
+        onSecondary = ConcatColors.onAccent,
+        secondaryContainer = ConcatColors.raised,
+        onSecondaryContainer = ConcatColors.fg,
+        tertiary = ConcatColors.accent,
+        background = ConcatColors.page,
+        onBackground = ConcatColors.fg,
+        surface = ConcatColors.launchPanel,
+        onSurface = ConcatColors.fg,
+        surfaceVariant = ConcatColors.raised,
+        onSurfaceVariant = ConcatColors.fgMuted,
+        surfaceContainerLowest = ConcatColors.page,
+        surfaceContainerLow = ConcatColors.launchPanel,
+        surfaceContainer = ConcatColors.panel,
+        surfaceContainerHigh = ConcatColors.launchRaised,
+        surfaceContainerHighest = ConcatColors.raised,
+        outline = ConcatColors.lineStrong,
+        outlineVariant = ConcatColors.line,
+        error = ConcatColors.danger,
+    )
     MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = ConcatColors.accent,
-            onPrimary = ConcatColors.onAccent,
-            primaryContainer = ConcatColors.accentSoft,
-            onPrimaryContainer = ConcatColors.accent,
-            secondary = ConcatColors.accent,
-            onSecondary = ConcatColors.onAccent,
-            secondaryContainer = ConcatColors.raised,
-            onSecondaryContainer = ConcatColors.fg,
-            tertiary = ConcatColors.accent,
-            background = ConcatColors.page,
-            onBackground = ConcatColors.fg,
-            surface = ConcatColors.launchPanel,
-            onSurface = ConcatColors.fg,
-            surfaceVariant = ConcatColors.raised,
-            onSurfaceVariant = ConcatColors.fgMuted,
-            surfaceContainerLowest = ConcatColors.page,
-            surfaceContainerLow = ConcatColors.launchPanel,
-            surfaceContainer = ConcatColors.panel,
-            surfaceContainerHigh = ConcatColors.launchRaised,
-            surfaceContainerHighest = ConcatColors.raised,
-            outline = ConcatColors.lineStrong,
-            outlineVariant = ConcatColors.line,
-            error = ConcatColors.danger,
-        ),
+        colorScheme = scheme,
         typography = typography,
         shapes = shapes,
         content = content,

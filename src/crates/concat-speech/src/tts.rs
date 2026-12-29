@@ -7,7 +7,7 @@
 //! network with 54 voices of its own in eight languages, quick and light
 //! ([`crate::kokoro`]); it is what reads anything but English.
 //! **Chatterbox Turbo**, on the desktop,
-//! reads in the voice of a recording - a stock one Concat carries, or the
+//! reads in the voice of a recording - a stock one BDApps carries, or the
 //! sound of whatever clip is selected, the narrator's own voice from
 //! footage already in the project - closer to a studio voice, at a
 //! gigabyte and a wait. It runs through ONNX Runtime ([`crate::chatterbox`]).
@@ -147,7 +147,7 @@ const KNOWN_MODELS: &[KnownModel] = &[
 ];
 
 /// Chatterbox's voices. The model has no speakers of its own: its stock
-/// voices are recordings Concat carries (`voices/`, all LibriVox readings
+/// voices are recordings BDApps carries (`voices/`, all LibriVox readings
 /// their readers dedicated to the public domain), and the last is a
 /// recording of the caller's choosing.
 ///
@@ -222,7 +222,7 @@ fn pocket_language(voice: i32) -> Option<&'static str> {
 /// The phone's voice: whichever its engine is set to.
 pub const SYSTEM_VOICES: &[(i32, &str)] = &[(3000, "system_default")];
 
-/// The stock recordings Concat carries, by file name.
+/// The stock recordings BDApps carries, by file name.
 #[cfg(any(feature = "chatterbox", feature = "pocket"))]
 const RECORDINGS: &[(&str, &[u8])] = &[
     (
@@ -597,7 +597,7 @@ impl Speech {
         })
     }
 
-    /// Downloads model `id` from Concat's mirror. Blocks for the whole
+    /// Downloads model `id` from BDApps's mirror. Blocks for the whole
     /// download: run it on its own thread. The phone's voice has nothing
     /// to download.
     pub fn download_model(
@@ -652,7 +652,7 @@ impl Speech {
     }
 
     /// Removes a downloaded model folder, unless the engine is speaking from
-    /// it. The phone's voice is the phone's, and is not Concat's to remove.
+    /// it. The phone's voice is the phone's, and is not BDApps's to remove.
     pub fn delete_model(&self, dirs: &AppDirs, id: &str) -> Result<(), String> {
         if family_of(id) == Family::System {
             return Err("the phone's voice is part of the phone".to_owned());
@@ -875,7 +875,7 @@ impl Speech {
             }
             let chatterbox = &engine.as_ref().expect("engine cached above").tts;
 
-            // A named voice's recording is one Concat carries; a chosen
+            // A named voice's recording is one BDApps carries; a chosen
             // recording is the request's own.
             let recordings = if is_clone(request.voice) {
                 dir.clone()
@@ -1120,7 +1120,7 @@ fn pocket_voices() -> Vec<VoiceInfo> {
 const POCKET_STEP: f32 = 0.25;
 
 /// What Chatterbox listens to a voice at, and the rate of the recordings
-/// Concat carries.
+/// BDApps carries.
 #[cfg_attr(not(any(feature = "chatterbox", feature = "pocket")), allow(dead_code))]
 const REFERENCE_RATE: u32 = 24_000;
 
@@ -1411,7 +1411,7 @@ mod tests {
     }
 
     /// The phone's voice is offered only where a phone handed one over,
-    /// and is never Concat's to download or remove.
+    /// and is never BDApps's to download or remove.
     #[test]
     fn the_phones_voice_is_offered_only_with_a_phone() {
         assert!(
@@ -1464,7 +1464,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Every stock voice Concat carries is written out beside the models and
+    /// Every stock voice BDApps carries is written out beside the models and
     /// reads as ten seconds of someone talking.
     #[cfg(feature = "chatterbox")]
     #[test]

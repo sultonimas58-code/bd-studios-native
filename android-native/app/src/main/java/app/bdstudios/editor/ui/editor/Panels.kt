@@ -42,6 +42,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -243,6 +244,7 @@ fun PackagePanel(
     val clip = editorUi.view?.clip(editorUi.selected)
     val kinds = shelf.kinds(clip)
     LaunchedEffect(Unit) { catalogue.load() }
+    val base = rememberBaseFrame(editor)
     val offered = state.packages.filter { it.kind in kinds }
     // The chain's links this shelf owns, as (field, index, link).
     val links = clip?.let { c ->
@@ -277,6 +279,7 @@ fun PackagePanel(
                     PackageTileSmall(
                         name = stringResource(R.string.phoneCommon_none),
                         tint = null,
+                        base = base,
                         selected = links.isEmpty(),
                         enabled = clip != null && links.isNotEmpty(),
                     ) {
@@ -288,9 +291,17 @@ fun PackagePanel(
                 PackageTileSmall(
                     name = pkg.name,
                     tint = tileColour(pkg),
+                    base = base,
                     selected = pkg.id in applied,
                     enabled = clip != null || shelf == Shelf.Transitions,
-                ) { editor.applyPackage(pkg.kind, pkg.id, pkg.name) }
+                ) {
+                    // A tap applies; a second tap on it takes every link of it off again.
+                    if (pkg.id in applied && clip != null) {
+                        editor.removeLinks(clip.id, links.filter { it.third.id == pkg.id }.map { it.first to it.second })
+                    } else {
+                        editor.applyPackage(pkg.kind, pkg.id, pkg.name)
+                    }
+                }
             }
         }
         // The newest link's strength, live as the finger moves.
@@ -332,22 +343,39 @@ private fun LinkStrength(
     }
 }
 
-/** A flat tile until the engine draws each package on the clip's own frame (#914). */
+/** The flat shade over the frame a tile shows until the engine draws each package on it (#914). */
 @Suppress("UNUSED_PARAMETER")
 private fun tileColour(pkg: PackageInfo): Brush = SolidColor(ConcatColors.launchRaised)
 
 @Composable
-private fun PackageTileSmall(name: String, tint: Brush?, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun PackageTileSmall(name: String, tint: Brush?, base: ImageBitmap? = null, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Column(Modifier.width(64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val shape = RoundedCornerShape(Radii.md)
         Box(
             Modifier.size(64.dp).clip(shape)
                 .then(if (tint != null) Modifier.background(tint) else Modifier.background(ConcatColors.raised))
+                .then(if (base != null) Modifier.clip(shape) else Modifier)
                 .border(if (selected) 2.dp else 0.dp, if (selected) ConcatColors.accent else Color.Transparent, shape)
                 .clickable(enabled = enabled, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
-            if (tint == null) {
+            if (base != null) {
+                // The project's own frame, dimmed under the flat tint until each package is drawn.
+                androidx.compose.foundation.Image(
+                    base, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.matchParentSize().then(if (tint == null) Modifier else Modifier),
+                )
+                if (tint != null) Box(Modifier.matchParentSize().background(ConcatColors.launchRaised.copy(alpha = 0.3f)))
+                if (selected) {
+                    Box(Modifier.size(22.dp).clip(CircleShape).background(ConcatColors.accent), contentAlignment = Alignment.Center) {
+                        ConcatIcon(ConcatIcons.Check, tint = ConcatColors.onAccent, size = 14.dp)
+                    }
+                } else if (tint == null) {
+                    Box(Modifier.size(22.dp).clip(CircleShape).background(ConcatColors.page.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
+                        ConcatIcon(ConcatIcons.EyeOff, tint = ConcatColors.fg, size = 16.dp)
+                    }
+                }
+            } else if (tint == null) {
                 ConcatIcon(ConcatIcons.EyeOff, tint = ConcatColors.fgMuted, size = 22.dp)
             } else if (selected) {
                 Box(Modifier.size(22.dp).clip(CircleShape).background(ConcatColors.accent), contentAlignment = Alignment.Center) {

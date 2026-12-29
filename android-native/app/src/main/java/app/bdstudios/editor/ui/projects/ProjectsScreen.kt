@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -284,31 +285,11 @@ fun ProjectsScreen(
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("BD Studios", style = ConcatType.display, color = ConcatColors.fg)
-                        Text("BD Studios Blitar · v${BuildConfig.VERSION_NAME}", style = ConcatType.caption, color = ConcatColors.accent)
-                    }
-                    IconAction(ConcatIcons.Settings, stringResource(R.string.common_settings), onSettings)
-                }
-                if (ui.fake) {
-                    Text(stringResource(R.string.phoneProjects_inMemory), style = ConcatType.caption, color = ConcatColors.fgDim)
-                }
-            }
-        }
+        item(span = { GridItemSpan(maxLineSpan) }) { BdHeader(onSettings) }
         item(span = { GridItemSpan(maxLineSpan) }) { NewProjectCard { creating = "" } }
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                QuickAction(ConcatIcons.Rows, stringResource(R.string.mediaPane_autoCaptions), Modifier.weight(1f)) { creating = "captions" }
-                QuickAction(ConcatIcons.Waveform, stringResource(R.string.speech_textToSpeech), Modifier.weight(1f)) { creating = "speech" }
-                QuickAction(ConcatIcons.Slot, stringResource(R.string.mediaPane_templates), Modifier.weight(1f)) { templates = true }
-            }
-        }
-        item(span = { GridItemSpan(maxLineSpan) }) {
             Row(Modifier.padding(top = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.phoneProjects_projects), style = ConcatType.title, color = ConcatColors.fg)
+                Text("Riwayat", style = ConcatType.title.copy(fontSize = 20.sp), color = ConcatColors.fg)
                 if (ui.projects.isNotEmpty()) {
                     Text("  ${ui.projects.size}", style = ConcatType.label, color = ConcatColors.fgDim)
                 }
@@ -342,13 +323,7 @@ fun ProjectsScreen(
                 onDelete = { deleting = card.info },
             )
         }
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Column(Modifier.fillMaxWidth().padding(top = Spacing.xl, bottom = Spacing.lg), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("BD Studios", style = ConcatType.title, color = ConcatColors.fg)
-                Text("Editor video native · BD Studios Blitar", style = ConcatType.caption, color = ConcatColors.fgMuted)
-                Text("v${BuildConfig.VERSION_NAME} · © BD Studios", style = ConcatType.caption, color = ConcatColors.accent)
-            }
-        }
+        item(span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(Spacing.xxl)) }
     }
 
     creating?.let { tool ->
@@ -398,12 +373,49 @@ fun ProjectsScreen(
     }
 }
 
+/** BD Studios' header: the logo, the name with APPS and the version, and Settings on the right. */
+@Composable
+private fun BdHeader(onSettings: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(46.dp).clip(RoundedCornerShape(12.dp))
+                .background(Brush.linearGradient(listOf(ConcatColors.accentSoft, ConcatColors.accent.copy(alpha = 0.35f))))
+                .padding(3.dp),
+        ) {
+            androidx.compose.foundation.Image(
+                androidx.compose.ui.res.painterResource(R.drawable.bd_logo), contentDescription = "BD Studios",
+                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)),
+            )
+        }
+        Spacer(Modifier.width(Spacing.md))
+        Column {
+            Text("BD STUDIOS", style = ConcatType.display.copy(fontSize = 23.sp, letterSpacing = 0.5.sp), color = ConcatColors.fg)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("APPS", style = ConcatType.badge.copy(fontSize = 12.sp, letterSpacing = 1.sp), color = ConcatColors.fg)
+                Spacer(Modifier.width(Spacing.sm))
+                Text(
+                    "v${BuildConfig.VERSION_NAME}",
+                    style = ConcatType.badge.copy(fontSize = 11.sp), color = ConcatColors.fgMuted,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, ConcatColors.lineStrong, RoundedCornerShape(50))
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Box(
+            Modifier.size(46.dp).clip(CircleShape).border(1.dp, ConcatColors.line, CircleShape)
+                .clickable(onClickLabel = stringResource(R.string.common_settings), onClick = onSettings),
+            contentAlignment = Alignment.Center,
+        ) { ConcatIcon(ConcatIcons.Settings, tint = ConcatColors.fg, size = 22.dp, label = stringResource(R.string.common_settings)) }
+    }
+}
+
 @Composable
 private fun NewProjectCard(onClick: () -> Unit) {
     Box(
-        Modifier.fillMaxWidth().height(128.dp).clip(RoundedCornerShape(Radii.xl))
-            .background(ConcatColors.launchRaised)
-            .border(1.dp, ConcatColors.line, RoundedCornerShape(Radii.xl))
+        Modifier.fillMaxWidth().height(124.dp).clip(RoundedCornerShape(22.dp))
+            .background(Brush.linearGradient(listOf(ConcatColors.launchRaised, ConcatColors.launchPanel)))
+            .border(1.dp, ConcatColors.line, RoundedCornerShape(22.dp))
             .clickable(onClickLabel = stringResource(R.string.start_newProject), onClick = onClick),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -413,7 +425,7 @@ private fun NewProjectCard(onClick: () -> Unit) {
             }
             Spacer(Modifier.width(Spacing.lg))
             Column {
-                Text(stringResource(R.string.start_newProject), style = ConcatType.title.copy(fontSize = ConcatType.title.fontSize * 1.15f), color = ConcatColors.fg)
+                Text(stringResource(R.string.start_newProject), style = ConcatType.title.copy(fontSize = 24.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = ConcatColors.fg)
                 Spacer(Modifier.height(2.dp))
                 Text(stringResource(R.string.phoneProjects_newTagline), style = ConcatType.label, color = ConcatColors.fgMuted)
             }

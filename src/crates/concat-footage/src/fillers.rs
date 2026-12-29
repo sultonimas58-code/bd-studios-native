@@ -37,7 +37,7 @@ pub struct Filler {
 }
 
 /// Sounds of thinking, as recognisers spell them, whatever the language.
-/// Only spellings that are no word in any language Concat hears: "er" is
+/// Only spellings that are no word in any language BDApps hears: "er" is
 /// German for "he", "eh" is Spanish and a word in Canada, "a" is a word.
 const HESITATIONS: [&str; 22] = [
     "um", "umm", "ummm", "uh", "uhh", "uhhh", "uhm", "uhmm", "erm", "ehm", "ähm", "äh", "öhm",

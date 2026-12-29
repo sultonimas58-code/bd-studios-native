@@ -1,45 +1,65 @@
-<h1 align="center">BD Studios</h1>
+<h1 align="center">BD Studios Apps</h1>
 <h3 align="center">Editor video native untuk Android, Windows dan Linux — tanpa login, tanpa token.</h3>
 
 <div align="center">
 <img src="android-native/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" alt="BD Studios" width="140" />
 
-**Versi 5.0.0** · tema BD Studios (gelap/terang) · bahasa mengikuti sistem (27 bahasa)
+**Versi 5.0.2** · Bang D'Jack · BD Studios Blitar
 
 </div>
 
-## Apa ini
+## Tentang BD Studios Apps
 
-BD Studios native adalah editor video yang dibangun dari mesin (engine) Concat
-(AGPL-3.0, https://github.com/jub0t/Concat) lalu di-rebrand dan diintegrasikan dengan
-teknologi & fitur BD Studios:
+BD Studios Apps adalah editor video karya **Bang D'Jack (Muhammad Zakaria Sultoni)** dari
+**BD Studios Blitar**. Potong klip di timeline, atur warna dengan filter siap pakai, tambahkan
+teks, watermark dan overlay, pilih ukuran keluaran hingga 4K, lalu ekspor video langsung di
+perangkat Anda — tanpa akun, tanpa token.
 
-- **Android**: aplikasi Kotlin + Jetpack Compose (`android-native/`), engine Rust lewat UniFFI
-  (`libconcat_mobile.so`), FFmpeg native + MediaCodec.
-- **Windows / Linux**: UI Slint desktop (crate `concat`, binary `concat` di `src/`).
-- **AI lokal tanpa akun**: transkrip Whisper, hapus latar ModNet, upscale Real-ESRGAN,
-  deteksi objek/persona (YOLO), pose, interpolasi frame RIFE, TTS, edit video lewat transkrip,
-  captions per kata, klip viral otomatis, cut to the beat.
-- **BD Studios**: font BD (NotoSans, DejaVu, Liberation), warna ungu BD Studios, header
-  "BD Studios" + versi yang naik tiap rilis, footer BD Studios, ikon launcher BD, model AI BD
-  di `models/bd-studios/`.
+- **Android**: Kotlin + Jetpack Compose (`android-native/`), mesin Rust lewat UniFFI, FFmpeg + MediaCodec.
+- **Windows / Linux**: antarmuka Slint (`src/`).
+- **Tampilan BD**: tema gelap/terang BD Apps, header BD Studios dengan versi, Riwayat proyek,
+  dock editor BD (Trim, Musik, Filter, Animasi, Teks, Watermark, Overlay, Kecepatan, Subtitle,
+  AI Lokal, Rasio, Latar belakang, Volume, Playback, Mirror, Potong), thumbnail filter dari
+  frame proyek sendiri, sheet ekspor BD v4 (480p–4K, Real-ESRGAN ×2), halaman Pengaturan dengan
+  kontak dan footer BD.
+
+## AI lokal
+
+Semua AI berjalan di perangkat, tanpa unggah: subtitle Whisper, bacakan teks (TTS), hapus
+latar MODNet, pertajam Real-ESRGAN (×2 di Windows/Linux; di Android memakai Sharpen mesin),
+YOLO, YOLO Pose, RIFE dan Face Tracking tersedia di panel **AI Lokal**. Modelnya diunduh dari
+rilis `models-v1` repo ini.
 
 ## Build
 
-Panduan lengkap: [docs/NATIVE_BUILD.md](docs/NATIVE_BUILD.md).
+Cara memasang di HP dan membuat APK: **[docs/CARA-INSTAL-DAN-BUAT-APK.md](docs/CARA-INSTAL-DAN-BUAT-APK.md)**.
+Panduan desktop (Windows/Linux): [docs/NATIVE_BUILD.md](docs/NATIVE_BUILD.md).
 
 ```bash
-scripts/setup-android-toolchain.sh    # JDK 17, Android SDK 35, NDK 28.2, Rust 1.95, cargo-ndk
+scripts/setup-android-toolchain.sh    # JDK 17, Android SDK 35, NDK 28.2, Rust, cargo-ndk
 scripts/build-android-apk.sh          # FFmpeg + libs Android + engine + APK
-# hasil: android-native/app/build/outputs/apk/release/app-release.apk
 ```
 
-APK menandatangani dengan kunci debug (siap dipasang untuk uji coba).
+APK ditandatangani dengan kunci debug untuk uji coba.
 
 ## Lisensi
 
-AGPL-3.0-or-later (berbasis Concat). Nama/merek Concat tidak dipakai; lihat [NOTICE](NOTICE).
+Kode BD Studios Apps dirilis dengan AGPL-3.0-or-later karena memuat komponen AGPL; lihat [NOTICE](NOTICE).
 
 ---
 
-<p align="center"><b>BD Studios</b> · Editor video native · BD Studios Blitar</p>
+## Kontributor
+
+BD Studios Apps dibangun di atas karya orang lain yang dermawan membagikannya:
+
+- **Mesin render dan efek** — dari proyek open source yang dermawan membagikan kodenya.
+- **Model AI ONNX** — Whisper (OpenAI), MODNet, Real-ESRGAN, RIFE, YOLO / YOLO Pose dan TTS lokal.
+- **FFmpeg**, **MediaCodec**, **Slint**, **Jetpack Compose**, **UniFFI**, serta pustaka Rust
+  lain yang tercantum di `Cargo.lock` dan `NOTICE`.
+
+Daftar lengkap lisensi dan penulis ada di [NOTICE](NOTICE). Terima kasih kepada semuanya.
+
+---
+
+<p align="center"><b>BD Studios Apps</b> · Dikembangkan oleh Bang D'Jack · © 2026 BD Studios Blitar. Hak cipta dilindungi.</p>
+<p align="center">Instagram: <a href="https://www.instagram.com/bangdjack.real/">@bangdjack.real</a></p>

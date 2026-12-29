@@ -99,7 +99,7 @@ pub fn shown<'a>(
 /// The official site, which the guides and the developer docs are pages of:
 /// the same site as [`HOME`], under its own paths.
 const SITE: &str = "https://github.com/sultonimas58-code/bd-studios-native";
-/// Concat's home on the web: its library and its forum.
+/// BDApps's home on the web: its library and its forum.
 const HOME: &str = "https://github.com/sultonimas58-code/bd-studios-native";
 /// The repository: the code, the issues, the releases.
 pub const REPOSITORY: &str = "https://github.com/sultonimas58-code/bd-studios-native";
@@ -114,7 +114,7 @@ pub fn link(name: &str) -> Option<String> {
         "guides" => format!("{SITE}/blob/main/docs/NATIVE_BUILD.md"),
         "report" => format!("{REPOSITORY}/issues/new"),
         "github" => REPOSITORY.to_owned(),
-        // The gradient card: Concat's home on the web.
+        // The gradient card: BDApps's home on the web.
         "website" => HOME.to_owned(),
         // The invite the README carries.
         "discord" => format!("{REPOSITORY}/issues"),
@@ -229,13 +229,13 @@ fn default_location() -> String {
     location_on(dirs::desktop_dir(), home_folder)
 }
 
-/// Where a new project goes: a Concat folder on the desktop. The desktop
+/// Where a new project goes: a BDApps folder on the desktop. The desktop
 /// the system names, not `~/Desktop`: on Windows OneDrive often moves it,
 /// and on Linux it is called what the desktop's language calls it.
 fn location_on(desktop: Option<PathBuf>, home: impl Fn(&str) -> String) -> String {
     desktop
-        .map(|desktop| desktop.join("Concat").to_string_lossy().into_owned())
-        .unwrap_or_else(|| home("Desktop/Concat"))
+        .map(|desktop| desktop.join("BDApps").to_string_lossy().into_owned())
+        .unwrap_or_else(|| home("Desktop/BDApps"))
 }
 
 /// What a project is called before anyone names it, in the interface's
@@ -261,7 +261,7 @@ fn is_untitled(name: &str) -> bool {
 /// The first of "Untitled project", "Untitled project 2", ... whose folder
 /// is not `taken`. A second new project in the same place used to be
 /// refused as "already exists" until it was renamed by hand.
-/// https://github.com/jub0t/Concat/issues/151
+/// https://github.com/jub0t/BDApps/issues/151
 fn first_free_untitled(taken: impl Fn(&str) -> bool) -> String {
     let word = untitled_word();
     std::iter::once(word.clone())
@@ -331,7 +331,7 @@ impl StartPane {
             StartMsg::Open => self.open(),
             StartMsg::OpenChosen(folder) => Self::open_chosen(&folder, &self.location, studio),
             // Anything but a draft says it is not one, rather than that it is
-            // no Concat project.
+            // no BDApps project.
             StartMsg::CapcutChosen(folder) => {
                 Self::import_capcut(&folder, &self.location, studio);
             }
@@ -676,9 +676,9 @@ mod tests {
         let home = |name: &str| format!("/home/{name}");
         assert_eq!(
             PathBuf::from(location_on(Some(PathBuf::from("/desk")), home)),
-            Path::new("/desk").join("Concat")
+            Path::new("/desk").join("BDApps")
         );
-        assert_eq!(location_on(None, home), "/home/Desktop/Concat");
+        assert_eq!(location_on(None, home), "/home/Desktop/BDApps");
     }
 
     /// The next untitled name skips every folder already there, and starts

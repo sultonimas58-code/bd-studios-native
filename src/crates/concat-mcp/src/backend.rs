@@ -113,7 +113,7 @@ fn locate() -> Result<(SocketAddr, String), String> {
         // somebody else's by now, who must not be handed the token.
         Some(listing) if concat_api::alive(listing.pid) => Ok((listing.address, listing.token)),
         _ => Err(
-            "the Concat window is not serving the API: open Concat, then Settings > Automation, and turn on Scripts and apps"
+            "the BDApps window is not serving the API: open BDApps, then Settings > Automation, and turn on Scripts and apps"
                 .to_owned(),
         ),
     }
@@ -148,7 +148,7 @@ impl Backend for Window {
             Err(error)
                 if error
                     .message
-                    .starts_with("the connection to the Concat server") =>
+                    .starts_with("the connection to the BDApps server") =>
             {
                 let again = Window::find().map_err(|why| {
                     ApiError::failed(format!(

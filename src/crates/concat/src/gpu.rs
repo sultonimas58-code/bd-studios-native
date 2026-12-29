@@ -67,7 +67,7 @@ impl Gpu {
             flags: concat_render::gpu::instance_flags(),
             ..wgpu::InstanceDescriptor::new_without_display_handle()
         };
-        // FXC, never wgpu's default `Auto`: Concat ships no dxcompiler.dll,
+        // FXC, never wgpu's default `Auto`: BDApps ships no dxcompiler.dll,
         // so `Auto` loads whichever one Windows finds on PATH - Obsidian's or
         // another Electron app's - and a build that does not match wgpu, or
         // needs instructions the CPU lacks, kills the process at the first
@@ -102,7 +102,7 @@ impl Gpu {
         // Broadwell-era chips do not have - the adapter that comes back is
         // WARP, Windows' software rasteriser. The window still opens on it;
         // see `is_software` and platform.rs for what that changes.
-        // https://github.com/jub0t/Concat/issues/135
+        // https://github.com/jub0t/BDApps/issues/135
         let info = adapter.get_info();
         log::info!("gpu: {}", adapter_words(&info));
         let _ = ADAPTER.set(if info.device_type == wgpu::DeviceType::Cpu {
@@ -163,7 +163,7 @@ impl Gpu {
         });
         // Said in the log when it dies, with wgpu's reason: the one line a
         // report of "the GPU device was lost" needs, which until now there
-        // was none of. https://github.com/jub0t/Concat/issues/223
+        // was none of. https://github.com/jub0t/BDApps/issues/223
         // Lost to the memory gates, or refused by them, the figures behind
         // it are said too, once (see `concat_render::memory::ran_out`). The
         // adapter they are read through goes with the device.
@@ -265,7 +265,7 @@ pub fn adapter_words(info: &wgpu::AdapterInfo) -> String {
 /// The adapter's driver as the log names it: the driver and its version
 /// where the API reports them, and "driver unknown" where it does not -
 /// Direct3D 12 reports neither, and an empty "driver )" read as a fault.
-/// https://github.com/jub0t/Concat/issues/223
+/// https://github.com/jub0t/BDApps/issues/223
 pub fn driver_of(info: &wgpu::AdapterInfo) -> String {
     let named = [info.driver.trim(), info.driver_info.trim()]
         .into_iter()

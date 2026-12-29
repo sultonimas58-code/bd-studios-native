@@ -38,7 +38,7 @@ pub unsafe extern "system" fn Java_app_bdstudios_editor_ConcatNative_init(
             let global = functions.NewGlobalRef.expect("NewGlobalRef")(env, context);
             ndk_context::initialize_android_context(vm.cast(), global.cast());
         }
-        log::info!("Concat {} starting", env!("CARGO_PKG_VERSION"));
+        log::info!("BDApps {} starting", env!("CARGO_PKG_VERSION"));
     });
 }
 

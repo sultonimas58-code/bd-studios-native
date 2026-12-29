@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Jareer Abdullah
 
-//! Command line driver for the Concat engine.
+//! Command line driver for the BDApps engine.
 //!
 //! This exists so the engine can be exercised end to end without a UI. The
 //! `render` command is the vertical slice: probe, build a timeline, plan every
-//! frame, decode, composite, encode. The `api` command is the Concat API's
+//! frame, decode, composite, encode. The `api` command is the BDApps API's
 //! first transport: JSON-RPC requests in, responses and events out, one per
 //! line, so a script in any language edits and exports a project; `serve`
 //! is the same API on a socket, for callers that are other processes.
@@ -56,7 +56,7 @@ enum Command {
         fade: u64,
     },
 
-    /// Speak the Concat API: a JSON-RPC request per line on stdin, a
+    /// Speak the BDApps API: a JSON-RPC request per line on stdin, a
     /// response per line on stdout, with events from running jobs as they
     /// happen. A bare `{"method": ..., ...}` without the envelope works too.
     Api {
@@ -64,7 +64,7 @@ enum Command {
         request: Option<String>,
     },
 
-    /// Serve the Concat API on a socket until the process is stopped:
+    /// Serve the BDApps API on a socket until the process is stopped:
     /// JSON-RPC lines over TCP or a Unix socket. With no address given,
     /// JSON-RPC on 127.0.0.1:7420. Every
     /// connection presents a token first; with none given, one is minted
@@ -317,25 +317,25 @@ fn serve(
     let server = concat_server::Server::start(config, concat_api::Api::new)?;
     if let Some(address) = server.json_addr() {
         println!(
-            "Concat API {}: JSON-RPC on {address}",
+            "BDApps API {}: JSON-RPC on {address}",
             concat_api::API_VERSION
         );
     }
     if let Some(path) = server.socket_path() {
         println!(
-            "Concat API {}: JSON-RPC on {}",
+            "BDApps API {}: JSON-RPC on {}",
             concat_api::API_VERSION,
             path.display()
         );
     }
     println!(
-        "Concat API {}: token {}",
+        "BDApps API {}: token {}",
         concat_api::API_VERSION,
         server.token()
     );
     let roots = server.roots();
     println!(
-        "Concat API {}: writes under {}",
+        "BDApps API {}: writes under {}",
         concat_api::API_VERSION,
         if roots.is_empty() {
             "anywhere".to_owned()

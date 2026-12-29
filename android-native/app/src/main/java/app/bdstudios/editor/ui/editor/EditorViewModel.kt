@@ -335,6 +335,51 @@ class EditorViewModel(application: Application, val path: String) : AndroidViewM
         change(name) { apply(Commands.setChain(clip.id, field, chain + AppliedEffect.fresh(packageId))) }
     }
 
+    /**
+     * A BD filter in place of whatever filter the clip had (none for a null
+     * package): the filters are [filterIds], from the catalogue; other
+     * effects stay, and it is one undo step.
+     */
+    fun applyFilter(filterIds: Set<String>, clipId: String, packageId: String?, name: String) {
+        val clip = _ui.value.view?.clip(clipId) ?: return
+        if (clip.kind == ClipKind.Audio || clip.kind == ClipKind.Transition) return
+        val keep = clip.videoEffects.filter { it.id !in filterIds }.map { it.raw }
+        val chain = if (packageId == null) keep else keep + AppliedEffect.fresh(packageId)
+        if (chain.map { it.optString("id") } == clip.videoEffects.map { it.id } && packageId == null) return
+        change(name) { apply(Commands.setChain(clip.id, "videoEffects", chain)) }
+    }
+
+    /** A watermark: a title at the playhead, moved to the frame's top right. */
+    fun addWatermark(content: String, size: Double, colour: String, weight: Double) {
+        addWatermarkNow(content, size, colour, weight)
+    }
+
+    /**
+     * BD's Real-ESRGAN card, as the phone can: the engine's Sharpen on every
+     * picture clip of the main track that has none (the neural upscaler is
+     * desktop only). Returns how many clips got it.
+     */
+    fun enhanceAll(): Int {
+        val view = _ui.value.view ?: return 0
+        val main = view.tracks.lastOrNull()?.id
+        val picture = view.clips.filter { (it.kind == ClipKind.Video || it.kind == ClipKind.Image) && it.trackId == main && it.videoEffects.none { e -> e.id == "concat.sharpen" } }
+        if (picture.isEmpty()) return 0
+        val commands = picture.map { Commands.setChain(it.id, "videoEffects", it.videoEffects.map { e -> e.raw } + AppliedEffect.fresh("concat.sharpen")) }
+        change(t(R.string.common_effects)) { apply(if (commands.size == 1) commands[0] else Commands.batch(commands)) }
+        return picture.size
+    }
+
+    private fun addWatermarkNow(content: String, size: Double, colour: String, weight: Double) {
+        change(t(R.string.common_text)) {
+            val view = apply(Commands.addTextClip(_ui.value.position, Commands.textStyle(content, size, colour, fontWeight = weight)))
+            val id = view.createdId
+            if (id != null) {
+                _ui.update { it.copy(selected = id) }
+                apply(Commands.setClipTransform(id, 1.0, 0.34, -0.42, 0.0))
+            } else view
+        }
+    }
+
     private val liveChains = Channel<Triple<String, String, List<JSONObject>>>(Channel.CONFLATED)
 
     init {

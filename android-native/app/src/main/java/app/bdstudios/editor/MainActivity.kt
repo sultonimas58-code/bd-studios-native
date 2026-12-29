@@ -25,6 +25,7 @@ import app.bdstudios.editor.ui.projects.ProjectsScreen
 import app.bdstudios.editor.ui.settings.SettingsScreen
 import app.bdstudios.editor.ui.settings.AppLanguage
 import app.bdstudios.editor.ui.theme.ConcatTheme
+import app.bdstudios.editor.ui.theme.BdTheme
 import kotlinx.coroutines.launch
 
 /** Three screens: the projects, the editor on one of them, and settings. */
@@ -32,11 +33,10 @@ class MainActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLanguage.wrap(newBase))
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Light bar icons over the dark theme, whatever the phone's own setting.
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-        )
+        BdTheme.load(this)
+        val bars = if (BdTheme.light) SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        else SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         super.onCreate(savedInstanceState)
         // For a run driven over adb: --es open <project folder> [--es tool captions|speech]
         val opening = intent.getStringExtra("open")

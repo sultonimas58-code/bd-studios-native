@@ -393,7 +393,7 @@ impl Studio {
                 // click: nothing moved, and a MoveClips of the clips onto
                 // their own places is still an undo step and still a pass
                 // through the rules, which can put a clip elsewhere.
-                // https://github.com/jub0t/Concat/issues/247
+                // https://github.com/jub0t/BDApps/issues/247
                 if moved_any(&moves, |id| doc_view::item(self.committed(), id)) {
                     let ids: Vec<ItemId> = moves.iter().map(|wanted| wanted.item).collect();
                     let command =
@@ -433,7 +433,7 @@ impl Studio {
                             },
                             delta,
                             // Magnetic: the lane closes behind the edge.
-                            // https://github.com/jub0t/Concat/issues/106
+                            // https://github.com/jub0t/BDApps/issues/106
                             ripple: self.prefs.magnetic,
                         })
                         .collect();

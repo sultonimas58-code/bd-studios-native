@@ -1641,7 +1641,7 @@ impl Studio {
         for dir in tripped {
             if self.tripped_strokes.insert(dir) {
                 log::warn!(
-                    "cutout: skipped a Smart brush stroke: Concat closed while reading it last time, and would again; painting it again reads it"
+                    "cutout: skipped a Smart brush stroke: BDApps closed while reading it last time, and would again; painting it again reads it"
                 );
                 self.notify(&t("studio.smartBrushSkipped"), true);
             }
@@ -2419,7 +2419,7 @@ impl Studio {
     /// it read as a property of the cut. Auto is the file's tag, and the
     /// codec's convention where there is none; see
     /// `concat_media::ColorRange::implied`.
-    /// https://github.com/jub0t/Concat/issues/103
+    /// https://github.com/jub0t/BDApps/issues/103
     ///
     /// A folder's card has its own few, and `id` is empty for the bin's
     /// floor.

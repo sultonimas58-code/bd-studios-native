@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Jareer Abdullah and Concat contributors
 
-//! Concat's editor window, in Slint.
+//! BDApps's editor window, in Slint.
 //!
 //! This file is the wiring: it starts the engine's services, builds the
 //! window, and binds every callback the `.slint` tree exposes to the state
@@ -184,11 +184,11 @@ pub(crate) fn closing(how: &str) {
 /// what a packaged GUI build has no console for. Each entry point calls
 /// this on the error before letting it go, so the reason is in the log and
 /// in a dialog, not only in a console that was never there.
-/// https://github.com/jub0t/Concat/issues/135
+/// https://github.com/jub0t/BDApps/issues/135
 pub fn report_startup_failure(error: &slint::PlatformError) {
     let error = error.to_string();
     // "could not start" right after the topic: the smoke scripts look for it.
-    log::error!("start: could not start the window: {error}; Concat says so in a dialog and quits");
+    log::error!("start: could not start the window: {error}; BDApps says so in a dialog and quits");
     platform::report_startup_failure(&error);
 }
 
@@ -243,7 +243,7 @@ enum Smoke {
 
 /// The gate every way out of the window goes through: `close` lets the
 /// project go, saving it first, and `leave` - hide the window, end the
-/// loop, start another Concat - runs once, after it, only when it
+/// loop, start another BDApps - runs once, after it, only when it
 /// succeeded. A close that failed leaves nothing; its reason comes back as
 /// it was, for the way out to offer quitting without saving.
 pub(crate) fn close_window(
@@ -354,7 +354,7 @@ fn watch_window_thread() -> slint::Timer {
 fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint::PlatformError> {
     // The interface scale: a percent of the display's own, applied once
     // the window is up and kept through moves between monitors; see
-    // `platform::apply_ui_scale`. https://github.com/jub0t/Concat/issues/320
+    // `platform::apply_ui_scale`. https://github.com/jub0t/BDApps/issues/320
     if let Ok(dirs) = concat_host::AppDirs::locate() {
         let percent = prefs::Preferences::load(&dirs)
             .ui_scale
@@ -433,7 +433,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         // the save fails - so by now every way out has released the
         // session. Should a terminate ever come without asking, the
         // project is saved here, as the last chance there is.
-        // https://github.com/jub0t/Concat/issues/437
+        // https://github.com/jub0t/BDApps/issues/437
         || {
             let terminating = std::cell::Cell::new(false);
             // Whether the studio was free to borrow: `halt_exports` borrows it.
@@ -452,7 +452,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                     terminating.set(true);
                     if let Err(error) = studio.close_project() {
                         log::error!(
-                            "close: saving {} before quitting failed: {error}; Concat quits without it",
+                            "close: saving {} before quitting failed: {error}; BDApps quits without it",
                             studio.project_name
                         );
                     }
@@ -479,7 +479,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
 
     // ⌘Q, the Dock's Quit, a log-out or a shut-down: the same gate as the
     // window's close button, asked before macOS ends the process. A save
-    // that fails keeps Concat open and offers to quit without saving.
+    // that fails keeps BDApps open and offers to quit without saving.
     platform::ask_before_quitting(|| {
         let mut quit = true;
         Shell::with(|shell, app| {
@@ -531,7 +531,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     } else if safe == SafeStart::Chosen {
         studio.notify(&i18n::t("start.gpuOff"), false);
     } else if platform::no_graphics_driver() {
-        // The machine's own state, not a choice: what makes Concat slow
+        // The machine's own state, not a choice: what makes BDApps slow
         // here, and what fixes it, said once.
         studio.notify(&i18n::t("start.noGraphicsDriver"), false);
     }
@@ -2088,7 +2088,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
             state.handle(Msg::Sounds(SoundsMsg::Shown(on)));
         }));
         // Voices: Text to speech on the voice or style clicked.
-        // Concat's own sounds: the list asked for by a click, never at
+        // BDApps's own sounds: the list asked for by a click, never at
         // startup.
         sounds.on_load_concat(on_window!(|state| {
             state.handle(Msg::Sounds(SoundsMsg::LoadConcat));
@@ -3488,7 +3488,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     // anything else can end the process, and the exit says it failed.
     if let Err(error) = &result {
         log::error!(
-            "close: the window could not run: {error}; Concat quits, and the next launch starts safe"
+            "close: the window could not run: {error}; BDApps quits, and the next launch starts safe"
         );
         // The mark stays: the next launch starts safe.
         if let Some(watch) = &startup_mark {
@@ -3663,7 +3663,7 @@ fn wind_down(
     }
     if exporter.is_busy() {
         log::warn!(
-            "close: wanted the export stopped before quitting, but it ran on past {}; Concat quits anyway",
+            "close: wanted the export stopped before quitting, but it ran on past {}; BDApps quits anyway",
             concat_log::span(EXPORT_GRACE)
         );
         return false;
@@ -3714,7 +3714,7 @@ fn safe_start() -> (Option<concat_host::jobs::Tripwire>, SafeStart) {
     let hung = concat_host::gpu_hang::take_last(&dirs);
     if let Some(card) = hung.clone() {
         log::warn!(
-            "start: {card} did not finish a frame last time; Concat keeps off the GPU and draws in software until Hardware acceleration is turned back on"
+            "start: {card} did not finish a frame last time; BDApps keeps off the GPU and draws in software until Hardware acceleration is turned back on"
         );
         preferences.gpu_hung = Some(card);
         changed = true;
@@ -3728,7 +3728,7 @@ fn safe_start() -> (Option<concat_host::jobs::Tripwire>, SafeStart) {
     // from a driver that would not open.
     let how = "drawing in software";
     match std::env::var("CONCAT_GPU") {
-        // Set before Concat started: it wins over the setting either way.
+        // Set before BDApps started: it wins over the setting either way.
         Ok(value) if value.trim().eq_ignore_ascii_case("software") => {
             log::info!("start: {how} · CONCAT_GPU=software was set in the environment");
         }
@@ -3835,7 +3835,7 @@ pub fn draw_in_software() {
 /// Metal device is a static whose destructor asserts that every Metal
 /// buffer was freed, and the model a caption loaded stays loaded for the
 /// rest of the run - so a quit after any transcription died of SIGABRT in
-/// `exit`, and macOS said Concat had quit unexpectedly. macOS ends an app
+/// `exit`, and macOS said BDApps had quit unexpectedly. macOS ends an app
 /// that way itself when it opts into sudden termination.
 fn leave(code: i32) -> ! {
     // The log's last line: a run that got here ended in order, whatever
@@ -4009,7 +4009,7 @@ mod tests {
         assert_eq!(lanes(&reopened), edited, "the close's edit is on the disk");
     }
 
-    /// A version switch or a restart starts the next Concat in the way out:
+    /// A version switch or a restart starts the next BDApps in the way out:
     /// with the project folder gone from under it the save fails, the next
     /// run never starts, and the next way out says itself again. With the
     /// folder back, the same close saves and starts it.

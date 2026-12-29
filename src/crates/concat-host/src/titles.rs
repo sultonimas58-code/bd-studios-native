@@ -123,7 +123,7 @@ pub struct Titles {
     previews: PathBuf,
     /// The system's faces plus the project's files, loaded once each.
     fonts: Mutex<Option<Fonts>>,
-    /// Where Concat keeps fonts on this computer; see [`Titles::font_at`].
+    /// Where BDApps keeps fonts on this computer; see [`Titles::font_at`].
     font_folders: [PathBuf; 2],
     loaded_files: Mutex<HashSet<String>>,
     /// What is known to be on disk, by key.
@@ -734,7 +734,7 @@ impl Titles {
                 // 0.2.2's side grips wrote a stretch onto title clips
                 // to make a long caption fit, and honouring it here
                 // kept those captions squashed after the wrap arrived.
-                // https://github.com/jub0t/Concat/issues/119
+                // https://github.com/jub0t/BDApps/issues/119
                 // A shape is pulled: that is how a square becomes
                 // the rectangle that was wanted.
                 stretch_x: match painting.text() {
@@ -1078,7 +1078,7 @@ impl Titles {
 
     /// Where a project's font is on this computer: where the project says,
     /// or, for a project made on another one, the file of that name among
-    /// the fonts Concat keeps. None when it is in neither.
+    /// the fonts BDApps keeps. None when it is in neither.
     fn font_at(&self, path: &str) -> Option<PathBuf> {
         if path.is_empty() {
             return None;
@@ -2076,7 +2076,7 @@ mod tests {
 
     /// A title clip carrying a stretch comes back unstretched: the words
     /// wrap, and a squashed glyph was never wanted.
-    /// https://github.com/jub0t/Concat/issues/119
+    /// https://github.com/jub0t/BDApps/issues/119
     #[test]
     fn a_title_is_never_stretched_whatever_its_clip_says() {
         let dirs = scratch("title");
